@@ -22,12 +22,19 @@ writes out/zh-hsk1/pack.json, then:
 What it builds, per character (in order of first use in the word list):
   meaning   multiple choice both ways (character to meaning, meaning to character)
   reading   multiple choice: its pinyin; which tone
-  speaking  say it (speech) and match its tone (tone); needs reading first
-  writing   draw it (ink), only for the HSK writing list; needs meaning first
+  speaking  say it (speech) and match its tone (tone, not for a neutral tone); needs reading first
+  writing   draw it (ink), for characters on HSK's handwriting list; needs meaning first
 and per multi-character word, which waits for its characters:
   meaning   both ways (only with CC-CEDICT)
   reading   its pinyin
   speaking  say it; needs reading first
+
+Readings: a character is taught with its own reading (友 yǒu, not the neutral you of 朋友), and a
+word's pinyin quiz offers the same syllables in other tones. Tone sandhi (你好 said níhǎo, 一样
+yíyàng, 不是 búshì) is shown beside the written pinyin, and the said form is never a wrong answer.
+
+A character or word that an earlier level teaches is left out (ids are global in SylibOS, and
+it is learned already), so the six levels import side by side.
 """
 import argparse
 import csv
@@ -38,10 +45,67 @@ import random
 import re
 import sys
 
-COURSE_VERSION = 1
+COURSE_VERSION = 2  # 2: readings, meanings, sandhi and tone-only pinyin choices (Dec 12)
 UNIT_SIZE = 12
 TONE_MARKS = {
     'a': 'āáǎà', 'e': 'ēéěè', 'i': 'īíǐì', 'o': 'ōóǒò', 'u': 'ūúǔù', 'ü': 'ǖǘǚǜ',
+}
+# Meanings for characters whose Make Me a Hanzi definition is not about the reading taught
+# here (it gives one definition per character, mixing its readings: 的 'aim, goal' is dì, 呢
+# 'wool' is ní, 着 'to make a move' is zhāo). Written by hand for the HSK 1 characters the
+# build flagged, keyed by character and the numbered reading taught. CC-CEDICT, when given,
+# covers the rest; the build prints any it still could not check.
+CHAR_MEANINGS = {
+    ('吧', 'ba5'): "particle for suggestions (let's...; ..., right?)",
+    ('子', 'zi5'): 'noun suffix (as in 桌子 zhuōzi, table)',
+    ('别', 'bie2'): "don't (do something); other",
+    ('的', 'de5'): "possessive particle ('s; of)",
+    ('大', 'da4'): 'big; great; large',
+    ('差', 'cha4'): 'short of; lacking; poor (in quality)',
+    ('打', 'da3'): 'to hit; to play (a ball game); to make (a call)',
+    ('得', 'de2'): 'to get; to obtain',
+    ('地', 'di4'): 'earth; ground; land',
+    ('都', 'dou1'): 'all; both; already',
+    ('少', 'shao3'): 'few; little; less',
+    ('间', 'jian1'): 'between; among; room',
+    ('假', 'jia4'): 'holiday; vacation; time off',
+    ('分', 'fen1'): 'to divide; minute; cent; point',
+    ('干', 'gan1'): 'dry',
+    ('么', 'me5'): 'suffix of question words (什么 what, 怎么 how)',
+    ('兴', 'xing4'): 'mood; interest (as in 高兴 happy)',
+    ('给', 'gei3'): 'to give; for; to (someone)',
+    ('还', 'hai2'): 'still; also; even more',
+    ('看', 'kan4'): 'to look; to see; to read',
+    ('喝', 'he1'): 'to drink',
+    ('好', 'hao3'): 'good; well; very',
+    ('和', 'he2'): 'and; with; peace',
+    ('答', 'da2'): 'to answer; to reply',
+    ('会', 'hui4'): 'can (know how to); will; meeting',
+    ('几', 'ji3'): 'how many; a few; several',
+    ('教', 'jiao1'): 'to teach',
+    ('觉', 'jue2'): 'to feel; to sense (as in 觉得 to think)',
+    ('了', 'le5'): 'particle: a completed action or a change',
+    ('累', 'lei4'): 'tired; worn out',
+    ('吗', 'ma5'): 'question particle (makes a yes or no question)',
+    ('没', 'mei2'): 'not; did not; not have',
+    ('系', 'xi4'): 'relation; system; department',
+    ('们', 'men5'): 'plural suffix for people (我们 we, 你们 you all)',
+    ('难', 'nan2'): 'hard; difficult',
+    ('呢', 'ne5'): 'question particle (and...?; what about...?)',
+    ('女', 'nu:3'): 'woman; female',
+    ('谁', 'shei2'): 'who',
+    ('同', 'tong2'): 'same; together; with',
+    ('行', 'xing2'): 'OK; to go; capable',
+    ('要', 'yao4'): 'to want; to need; will',
+    ('着', 'zhe5'): 'particle: an ongoing action or state (-ing)',
+    ('中', 'zhong1'): 'middle; center; in',
+    ('重', 'zhong4'): 'heavy; important',
+}
+# The two characters whose tone changes by rule with the syllable after them; shown with them.
+CHAR_NOTES = {
+    '一': 'Said yī alone, in counting and in dates; yí before a fourth tone (一样 yíyàng), '
+          'yì before the other tones (一起 yìqǐ).',
+    '不': 'Said bù, but bú before a fourth tone (不是 búshì, 不对 búduì).',
 }
 TONE_NAMES = ['first tone (high, level)', 'second tone (rising)', 'third tone (dipping)',
               'fourth tone (falling)', 'neutral tone']
@@ -67,6 +131,98 @@ def numbered_to_marked(syl):
         if i < 0:
             return base
     return base[:i] + TONE_MARKS[base[i]][tone - 1] + base[i + 1:]
+
+
+TONE_OF_MARK = {m: t + 1 for marks in TONE_MARKS.values() for t, m in enumerate(marks)}
+SEPARATORS = " '’-·"
+
+
+def tone_of(syl):
+    """'hao3' -> 3; anything without a tone digit counts as neutral (5)."""
+    return int(syl[-1]) if syl and syl[-1] in '12345' else 5
+
+
+def plain(text):
+    """Pinyin without tone marks, lower case, ü kept: 'Nǚ'ér' -> "nü'er"."""
+    out = []
+    for ch in text:
+        for base, marks in TONE_MARKS.items():
+            if ch.lower() in marks:
+                ch = base
+                break
+        out.append(ch.lower())
+    return ''.join(out)
+
+
+def syllable_letters(syl):
+    """'lu:3' -> 'lü', 'r5' -> 'r'."""
+    return re.sub(r'[1-5]$', '', syl.lower()).replace('u:', 'ü').replace('v', 'ü')
+
+
+def segment(display, syls):
+    """Where each numbered syllable sits in a written pinyin string, as (start, end) spans, or
+    None when they do not line up. 'nǐ hǎo' with [ni3, hao3] -> [(0, 2), (3, 6)]. An erhua
+    'r5' is the r written onto the syllable before it (yīhuìr)."""
+    spans, i = [], 0
+    low = plain(display)
+    for syl in syls:
+        while i < len(low) and low[i] in SEPARATORS:
+            i += 1
+        letters = syllable_letters(syl)
+        if not letters or low[i:i + len(letters)] != letters:
+            return None
+        spans.append((i, i + len(letters)))
+        i += len(letters)
+    while i < len(low) and low[i] in SEPARATORS:
+        i += 1
+    return spans if i == len(low) else None
+
+
+def written_tones(display, spans):
+    """The tone each span of a written pinyin string carries: its mark, or neutral."""
+    return [next((TONE_OF_MARK[c.lower()] for c in display[a:b] if c.lower() in TONE_OF_MARK), 5) for a, b in spans]
+
+
+def retone(display, spans, tones):
+    """The written pinyin with each syllable given the tone in `tones`, keeping its spacing and
+    capitals: retone('nǐ hǎo', spans, [2, 3]) -> 'ní hǎo'."""
+    out, last = [], 0
+    for (a, b), tone in zip(spans, tones):
+        out.append(display[last:a])
+        part = numbered_to_marked(f'{plain(display[a:b])}{tone}')
+        if display[a].isupper():
+            part = part[0].upper() + part[1:]
+        out.append(part)
+        last = b
+    out.append(display[last:])
+    return ''.join(out)
+
+
+# 一 keeps yī where it is a number in a sequence (第一, 一月, 一号) or ends the word (十一).
+YI_KEEPS_BEFORE = set('月号日楼')
+
+
+def sandhi(word, tones):
+    """The tones as they are said, from the tones a dictionary writes (citation tones):
+      3 3  -> 2 3   (你好 nǐhǎo is said níhǎo; each third tone before a third tone)
+      不   -> bú before a fourth tone (不是 búshì)
+      一   -> yí before a fourth tone, yì before a first, second or third (一样 yíyàng, 一起 yìqǐ),
+              but yī at the end, after 第, and before 月, 号, 日 or 楼 (dates, floors).
+    A neutral tone after 一 or 不 counts as the tone it carries underneath, which the dictionary
+    does not give, so those stay as written. `word` and `tones` line up one to one."""
+    said = list(tones)
+    for i, t in enumerate(tones[:-1]):
+        nxt = tones[i + 1]
+        ch = word[i] if i < len(word) else ''
+        if t == 3 and nxt == 3:
+            said[i] = 2
+        elif ch == '不' and t == 4 and nxt == 4:
+            said[i] = 2
+        elif ch == '一' and t == 1 and nxt in (1, 2, 3, 4):
+            if (i > 0 and word[i - 1] == '第') or word[i + 1] in YI_KEEPS_BEFORE:
+                continue
+            said[i] = 2 if nxt == 4 else 4
+    return said
 
 
 def seeded(key):
@@ -103,6 +259,12 @@ def short_definition(defs, limit=60):
             break
     out = '; '.join(keep)
     return out[:limit].rstrip(' ;,') if out else None
+
+
+def senses(meaning):
+    """The separate senses of a short definition, compared loosely: 'to read; to study (books)'
+    -> {'read', 'study'}."""
+    return {re.sub(r'^to ', '', re.sub(r'\s*\(.*?\)', '', x).strip().lower()) for x in (meaning or '').split(';')} - {''}
 
 
 def read_cedict(path):
@@ -153,6 +315,101 @@ def numbered_syllables(cedict_key):
     return m.group(1).split() if m else []
 
 
+def word_sound(word, display, all_syls):
+    """How a word's written pinyin lines up with its dictionary syllables, and how it is said.
+    None when they do not line up (then only the written form is known). Otherwise:
+      spans    where each syllable sits in the written pinyin
+      valid    every tone sequence that is right for it: as HSK writes it, as each dictionary
+               reading writes it, and both as said (after tone sandhi). None of these may ever
+               be offered as a wrong answer.
+      tones    the tones as written
+      spoken   the written pinyin with sandhi applied, when that differs (你好 -> ní hǎo)
+      note     why it differs"""
+    for syls in all_syls:
+        spans = segment(display, syls)
+        if spans:
+            break
+    else:
+        return None
+    written = written_tones(display, spans)
+    valid = {tuple(written)}
+    for syls in all_syls:
+        if len(syls) == len(spans):
+            valid.add(tuple(tone_of(x) for x in syls))
+    aligned = len(word) == len(spans)
+    if aligned:
+        for seq in list(valid):
+            valid.add(tuple(sandhi(word, list(seq))))
+    out = {'spans': spans, 'tones': written, 'valid': valid}
+    said = sandhi(word, written) if aligned else written
+    if said != written:
+        out['spoken'] = retone(display, spans, said)
+        why = []
+        for i, (a, b) in enumerate(zip(written, said)):
+            if a != b:
+                if word[i] == '一':
+                    why.append('一 is yí before a fourth tone' if b == 2 else '一 is yì before a first, second or third tone')
+                elif word[i] == '不':
+                    why.append('不 is bú before a fourth tone')
+                else:
+                    why.append('a third tone before another third tone is said as a second')
+        out['note'] = f"Said {out['spoken']}: " + '; '.join(dict.fromkeys(why)) + '.'
+    return out
+
+
+def word_pinyin_mcq(eid, word, display, sound, pool, rng):
+    """Pick the right pinyin for a word. The wrong answers are the same syllables with one tone
+    changed (àihào: āihào, àihǎo, ...), because tones are what a learner confuses, and because
+    they look exactly like the answer: other words' pinyin would differ in length and spacing,
+    which gives the answer away. A syllable that is neutral in any right reading is left alone
+    (kèqi and kèqì are both heard). Falls back to other words' pinyin, with the same number of
+    spaces, when the syllables do not line up."""
+    wrong = []
+    if sound:
+        changeable = [i for i, tone in enumerate(sound['tones'])
+                      if all(seq[i] in (1, 2, 3, 4) for seq in sound['valid'])]
+        for i in changeable:
+            for tone in (1, 2, 3, 4):
+                seq = list(sound['tones'])
+                seq[i] = tone
+                if tuple(seq) not in sound['valid']:
+                    wrong.append(retone(display, sound['spans'], seq))
+    wrong = sorted(set(wrong) - {display})
+    picks = rng.sample(wrong, min(3, len(wrong)))
+    if len(picks) < 3:
+        same_shape = sorted({p for p in pool if p != display and p not in picks and p.count(' ') == display.count(' ')
+                             and plain(p) != plain(display)})
+        picks += rng.sample(same_shape, min(3 - len(picks), len(same_shape)))
+    if not picks:
+        return None
+    choices = picks + [display]
+    rng.shuffle(choices)
+    return {'id': eid, 'kind': 'mcq', 'prompt': {'text': word},
+            'answer': {'choices': choices, 'correct': choices.index(display)}}
+
+
+def row_keys(row):
+    """Every CC-CEDICT key an HSK row names: its own, then its variants'."""
+    keys = [k for k in (row.get('CEDICT') or '').split('/') if k]
+    if row.get('Variants'):
+        try:
+            keys += [v['CEDICT'] for v in json.loads(row['Variants']) if v.get('CEDICT') and not v.get('Example')]
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return keys
+
+
+def key_parts(key):
+    """'媽媽|妈妈[ma1 ma5]' -> ('妈妈', ['ma1', 'ma5'])."""
+    return key.split('|')[-1].split('[')[0], numbered_syllables(key)
+
+
+def marked_to_numbered(marked):
+    """'hǎo' -> 'hao3', 'lǜ' -> 'lü4', 'de' -> 'de5'."""
+    tone = next((TONE_OF_MARK[c] for c in marked.lower() if c in TONE_OF_MARK), 5)
+    return f'{plain(marked)}{tone}'
+
+
 def build(args):
     level = str(args.level)
     with open(args.hsk, encoding='utf-8') as f:
@@ -162,9 +419,8 @@ def build(args):
     # readings (好 hǎo in 你好, hào in 爱好) never offers its other one as a wrong answer
     readings = {}
     for r in all_rows:
-        for key in (r.get('CEDICT') or '').split('/'):
-            syls = numbered_syllables(key)
-            simp = key.split('|')[-1].split('[')[0]
+        for key in row_keys(r):
+            simp, syls = key_parts(key)
             if len(syls) == len(simp):
                 for ch, syl in zip(simp, syls):
                     readings.setdefault(ch, set()).add(numbered_to_marked(syl))
@@ -186,36 +442,111 @@ def build(args):
         meaning = short_definition(cedict.get(first_key, [])) if cedict else None
         if not meaning and len(simp) == 1 and simp in mmah:
             meaning = short_definition(re.split(r'[;,]', mmah[simp].get('definition', '')))
+        all_syls = [numbered_syllables(k) for k in (ced or '').split('/') if numbered_syllables(k)]
         terms.append({'hsk': r['ID'], 'simp': simp, 'pinyin': pinyin, 'syls': syls, 'meaning': meaning,
-                      'pos': r['POS']})
+                      'pos': r['POS'], 'all_syls': all_syls})
+
+    # Which reading to teach for each character. A word's dictionary key gives the reading the
+    # character has IN THAT WORD, which is often not its own: 友 is yǒu, but neutral in 朋友
+    # péngyou, and 地 is the particle de as well as dì (ground). So, in order:
+    #   1. the character's own HSK entry at this level (a toned reading over a neutral one; of
+    #      two toned ones, the one this level's words use more),
+    #   2. the toned reading this level's words use most,
+    #   3. its own entry, then words, at any level, then Make Me a Hanzi,
+    #   4. neutral when its own entry here is neutral (的, 吗, 了: particles and suffixes), or when
+    #      nothing gives it a tone.
+    singles, in_words = {}, {}
+    for r in all_rows:
+        here = r['Level'] == level
+        for key in row_keys(r):
+            simp, syls = key_parts(key)
+            if len(syls) != len(simp):
+                continue
+            if len(simp) == 1:
+                singles.setdefault(simp, []).append((here, syls[0].lower()))
+            else:
+                for ch, syl in zip(simp, syls):
+                    in_words.setdefault(ch, []).append((here, syl.lower()))
+    cedict_by_reading = {}
+    for key, defs in cedict.items():
+        simp, syls = key_parts(key)
+        cedict_by_reading.setdefault((simp, ' '.join(syls).lower()), []).extend(defs)
+
+    def pick(found, level_only):
+        syls = [syl for here, syl in found if here or not level_only]
+        toned = [syl for syl in syls if tone_of(syl) != 5]
+        return toned, syls
+
+    def reading_of(ch):
+        word_use = [syl for here, syl in in_words.get(ch, []) if here]
+        for level_only in (True, False):
+            toned, syls = pick(singles.get(ch, []), level_only)
+            if toned:
+                return max(dict.fromkeys(toned), key=lambda x: (word_use.count(x) + toned.count(x), -toned.index(x)))
+            if level_only and syls:
+                return syls[0]  # its own entry here is neutral: a particle or suffix (的, 吗, 们)
+            if level_only:
+                wt, _ = pick(in_words.get(ch, []), True)
+                if wt:
+                    return max(dict.fromkeys(wt), key=lambda x: (wt.count(x), -wt.index(x)))
+        wt, _ = pick(in_words.get(ch, []), False)
+        if wt:
+            return max(dict.fromkeys(wt), key=lambda x: (wt.count(x), -wt.index(x)))
+        mm_toned = [marked_to_numbered(p) for p in (mmah.get(ch, {}).get('pinyin') or []) if tone_of(marked_to_numbered(p)) != 5]
+        if mm_toned:
+            return mm_toned[0]
+        _, syls = pick(singles.get(ch, []) + in_words.get(ch, []), False)
+        return syls[0] if syls else None
+
+    # What earlier levels' packs already teach. Item ids are global in SylibOS, so a level 2 pack
+    # that made zh.c.好 again would be refused once level 1 is imported (and would teach a
+    # character a second time). A word listed at two levels is taught at the lower one.
+    earlier_terms = [clean_term(r) for r in all_rows if r['Level'].isdigit() and int(r['Level']) < int(level)]
+    earlier_words = {t[0] for t in earlier_terms if t and len(t[0]) > 1}
+    earlier_chars = {ch for t in earlier_terms if t for ch in t[0]}
 
     # characters, in order of first appearance, with what we know of each
     chars = {}
+    report_meanings = []
     for t in terms:
-        for i, ch in enumerate(t['simp']):
-            if ch in chars or not ('一' <= ch <= '鿿'):
+        for ch in t['simp']:
+            if ch in chars or ch in earlier_chars or not ('一' <= ch <= '鿿'):
                 continue
-            # a word's syllables line up with its characters when the counts agree
-            syl = t['syls'][i] if len(t['syls']) == len(t['simp']) else None
             mm = mmah.get(ch, {})
-            single = next((x for x in terms if x['simp'] == ch), None)
-            meaning = (single or {}).get('meaning') or short_definition(re.split(r'[;,]', mm.get('definition', '')))
-            if single and single['syls']:
-                syl = single['syls'][0]
+            syl = reading_of(ch)
+            meaning, checked = None, False
+            if syl and (ch, syl) in CHAR_MEANINGS:
+                meaning, checked = CHAR_MEANINGS[(ch, syl)], True
+            elif syl and cedict_by_reading.get((ch, syl)):
+                meaning, checked = short_definition(cedict_by_reading[(ch, syl)]), True
+            if not meaning:
+                meaning = short_definition(re.split(r'[;,]', mm.get('definition', '')))
+                # Make Me a Hanzi gives one definition per character, mixing its readings'
+                # senses (的 'aim; goal' is dì, 呢 'wool' is ní). Trust it only for a character
+                # with one reading, the one taught here.
+                readings_seen = {s for _, s in singles.get(ch, []) + in_words.get(ch, []) if tone_of(s) != 5}
+                mm_readings = {marked_to_numbered(p) for p in (mm.get('pinyin') or [])}
+                checked = bool(syl) and tone_of(syl) != 5 and readings_seen <= {syl} and syl in mm_readings
+                if meaning and not checked:
+                    report_meanings.append(f'{ch} {numbered_to_marked(syl) if syl else "?"}')
             chars[ch] = {'ch': ch, 'syl': syl, 'meaning': meaning, 'mm': mm,
-                         'writing': (char_rows.get(ch) or {}).get('WritingLevel') == level,
+                         # on HSK's handwriting list at any level: it is written where it is first
+                         # taught, since an earlier level's pack skips it and a later one never has it
+                         'writing': bool((char_rows.get(ch) or {}).get('WritingLevel')),
                          'graphics': graphics.get(ch)}
 
     char_meanings = [c['meaning'] for c in chars.values() if c['meaning']]
     word_meanings = [t['meaning'] for t in terms if t['meaning'] and len(t['simp']) > 1]
     char_list = list(chars)
     word_forms = [t['simp'] for t in terms if len(t['simp']) > 1]
+    word_meaning = {t['simp']: t['meaning'] for t in terms if len(t['simp']) > 1}
     pinyins = [numbered_to_marked(c['syl']) for c in chars.values() if c['syl']]
     word_pinyins = [t['pinyin'] for t in terms if len(t['simp']) > 1]
 
     items = []
     seen_chars = set()
-    report = {'chars': 0, 'words': 0, 'words_without_meaning': 0, 'chars_without_strokes': 0}
+    report = {'chars': 0, 'words': 0, 'words_without_meaning': 0, 'chars_without_strokes': 0,
+              'meanings_to_check': report_meanings}
 
     def char_item(c):
         ch = c['ch']
@@ -232,6 +563,8 @@ def build(args):
             payload['radical'] = c['mm']['radical']
         if c['mm'].get('decomposition'):
             payload['decomposition'] = c['mm']['decomposition']
+        if ch in CHAR_NOTES:
+            payload['note'] = CHAR_NOTES[ch]
         hint = (c['mm'].get('etymology') or {}).get('hint')
         if hint:
             payload['hint'] = hint
@@ -242,9 +575,13 @@ def build(args):
             report['chars_without_strokes'] += 1
         facets = []
         if c['meaning']:
+            # a wrong answer that shares a sense with the right one (两 and 二 are both 'two',
+            # 门 and 口 both 'gate') would be right too, so it is never offered
+            own = senses(c['meaning'])
             exs = [e for e in [
-                mcq(f'{base}.meaning.c2m', ch, c['meaning'], char_meanings, rng),
-                mcq(f'{base}.meaning.m2c', c['meaning'], ch, char_list, rng),
+                mcq(f'{base}.meaning.c2m', ch, c['meaning'], [m for m in char_meanings if not senses(m) & own], rng),
+                mcq(f'{base}.meaning.m2c', c['meaning'], ch,
+                    [x for x in char_list if not senses(chars[x]['meaning'] or '') & own], rng),
             ] if e]
             if exs:
                 facets.append({'id': f'{base}.meaning', 'name': 'meaning', 'exercises': exs})
@@ -260,12 +597,21 @@ def build(args):
                  'answer': {'choices': TONE_NAMES, 'correct': tone - 1}},
             ] if e]
             facets.append({'id': f'{base}.reading', 'name': 'reading', 'exercises': exs})
-            facets.append({'id': f'{base}.speaking', 'name': 'speaking', 'requires': [f'{base}.reading'], 'exercises': [
-                {'id': f'{base}.speaking.say', 'kind': 'speech', 'prompt': {'text': f'Say {ch}'},
-                 'answer': {'target': ch, 'pinyin': marked}},
-                {'id': f'{base}.speaking.tone', 'kind': 'tone', 'prompt': {'text': f'Say {ch} ({marked}) with its tone'},
-                 'answer': {'target': c['syl'], 'tone': tone}},
-            ]})
+            speaking = [{'id': f'{base}.speaking.say', 'kind': 'speech', 'prompt': {'text': f'Say {ch}'},
+                         'answer': {'target': ch, 'pinyin': marked}}]
+            if ch in CHAR_NOTES:  # shown with the verdict
+                speaking[0]['answer']['note'] = CHAR_NOTES[ch]
+                for e in exs:
+                    if e['id'].endswith('.reading.pinyin'):
+                        e['answer']['note'] = CHAR_NOTES[ch]
+            # a neutral tone has no shape of its own: it is short and takes its pitch from the
+            # syllable before it, so there is nothing to match when the syllable is said alone
+            if tone != 5:
+                speaking.append({'id': f'{base}.speaking.tone', 'kind': 'tone',
+                                 'prompt': {'text': f'Say {ch} ({marked}) with its tone'},
+                                 'answer': {'target': c['syl'], 'tone': tone}})
+            facets.append({'id': f'{base}.speaking', 'name': 'speaking', 'requires': [f'{base}.reading'],
+                           'exercises': speaking})
         if c['writing'] and c['graphics'] and any(f['name'] == 'meaning' for f in facets):
             facets.append({'id': f'{base}.writing', 'name': 'writing', 'requires': [f'{base}.meaning'], 'exercises': [
                 {'id': f'{base}.writing.draw', 'kind': 'ink', 'prompt': {'text': f'Write {c["meaning"]}' + (f' ({marked})' if marked else '')},
@@ -287,28 +633,39 @@ def build(args):
             continue
         w = t['simp']
         base = f'zh.w.{w}'
-        if any(i['id'] == base for i in items):
+        if w in earlier_words or any(i['id'] == base for i in items):
             continue
         rng = seeded(base)
         facets = []
         if t['meaning']:
+            own = senses(t['meaning'])
             exs = [e for e in [
-                mcq(f'{base}.meaning.w2m', w, t['meaning'], word_meanings, rng),
-                mcq(f'{base}.meaning.m2w', t['meaning'], w, word_forms, rng),
+                mcq(f'{base}.meaning.w2m', w, t['meaning'], [m for m in word_meanings if not senses(m) & own], rng),
+                mcq(f'{base}.meaning.m2w', t['meaning'], w,
+                    [x for x in word_forms if not senses(word_meaning.get(x) or '') & own], rng),
             ] if e]
             if exs:
                 facets.append({'id': f'{base}.meaning', 'name': 'meaning', 'exercises': exs})
         else:
             report['words_without_meaning'] += 1
-        rp = mcq(f'{base}.reading.pinyin', w, t['pinyin'], word_pinyins, rng)
+        sound = word_sound(w, t['pinyin'], t['all_syls'])
+        rp = word_pinyin_mcq(f'{base}.reading.pinyin', w, t['pinyin'], sound, word_pinyins, rng)
+        say = {'target': w, 'pinyin': t['pinyin']}
+        if sound and sound.get('spoken'):
+            say['spoken'] = sound['spoken']
+            say['note'] = sound['note']  # the watch shows an answer's note with the verdict
+            if rp:
+                rp['answer']['note'] = sound['note']
         if rp:
             facets.append({'id': f'{base}.reading', 'name': 'reading', 'exercises': [rp]})
             facets.append({'id': f'{base}.speaking', 'name': 'speaking', 'requires': [f'{base}.reading'], 'exercises': [
-                {'id': f'{base}.speaking.say', 'kind': 'speech', 'prompt': {'text': f'Say {w}'},
-                 'answer': {'target': w, 'pinyin': t['pinyin']}}]})
+                {'id': f'{base}.speaking.say', 'kind': 'speech', 'prompt': {'text': f'Say {w}'}, 'answer': say}]})
         if not facets:
             continue
         payload = {'hanzi': w, 'pinyin': t['pinyin'], 'pos': t['pos'], 'hsk': t['hsk']}
+        if sound and sound.get('spoken'):
+            payload['spoken'] = sound['spoken']
+            payload['note'] = sound['note']
         if t['meaning']:
             payload['meaning'] = t['meaning']
         requires = sorted({f'zh.c.{ch}' for ch in w if any(i['id'] == f'zh.c.{ch}' for i in items)})
@@ -369,6 +726,9 @@ def main(argv=None):
           f"{facets} facets, {len(pack['nodes'])} units; "
           f"{report['words_without_meaning']} words without a meaning (no CC-CEDICT), "
           f"{report['chars_without_strokes']} characters without stroke data")
+    if report['meanings_to_check']:
+        print(f"{len(report['meanings_to_check'])} character meanings may describe another reading "
+              f"(add CC-CEDICT or CHAR_MEANINGS): {', '.join(report['meanings_to_check'])}")
     return 0
 
 
