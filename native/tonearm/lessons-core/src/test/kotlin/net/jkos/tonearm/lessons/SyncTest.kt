@@ -84,4 +84,13 @@ class SyncTest {
         assertTrue(s[0].last().x > s[0].first().x)
         assertNull(pack.strokesOf(pack.facets.first().id))
     }
+
+    @Test fun orderAndMatchAnswersTravelAsIndices() {
+        val r = Review("m", "f", "e", t0, 3, 1.0, mapOf("pairs" to listOf(listOf(0, 0), listOf(1, 1)), "order" to listOf(2, 0, 1)), 900, "watch")
+        val json = r.toJson()
+        assertEquals("[[0,0],[1,1]]", json.getJSONObject("response").getJSONArray("pairs").toString())
+        assertEquals("[2,0,1]", json.getJSONObject("response").getJSONArray("order").toString())
+        // and survive the watch's pending file
+        assertEquals(json.toString(), Review.fromJson(json).toJson().toString())
+    }
 }

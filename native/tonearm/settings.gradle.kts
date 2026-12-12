@@ -38,4 +38,7 @@ rootProject.name = "tonearm"
 include(":lessons-core")
 
 val hasSdk = System.getenv("ANDROID_HOME") != null || file("local.properties").let { it.exists() && it.readText().contains("sdk.dir") }
-if (hasSdk) include(":lessons-phone", ":wear")
+if (hasSdk) include(":lessons-phone")
+// The watch app's applicationId must be Tonearm's own (wear/build.gradle.kts says why), and
+// there is no safe default, so :wear joins the build only once it is set.
+if (hasSdk && providers.gradleProperty("tonearm.applicationId").isPresent) include(":wear")

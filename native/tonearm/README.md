@@ -29,3 +29,46 @@ change reviewed like any other.
 schedule from the same data. Both are held to `native/sylibos-engine-cases.json`, which the JS
 side writes (`node apps/sylibos/backend/scripts/engine-cases.js --write`). Change a formula on
 one side and the other side's tests fail until it matches.
+
+## Wiring it into Tonearm
+
+**Phone.** Add `:lessons-phone` to Tonearm's companion and call, in its `Application`:
+
+```kotlin
+Lessons.init(this, LessonsConfig(
+    apiBase = "https://sylibos.jkos.net",
+    authOrigin = "https://auth.jkos.net",
+    clientId = "<Tonearm's jkAuth native client id>",
+    redirectUri = "<the redirect registered for it>",
+))
+```
+
+Give it a "Sign in to jkOS" button that calls `Lessons.signIn(activity)`, and set the
+`tonearmRedirectScheme` manifest placeholder to the redirect's scheme. After that it syncs on its
+own: every few hours, whenever the watch sends answers, and when the watch asks.
+
+**Watch.** Build `:wear` with Tonearm's own package and signing key, or the two halves won't
+see each other (Wear pairs a phone app and a watch app only when both match):
+
+```
+./gradlew -Ptonearm.applicationId=<Tonearm's package> :wear:assembleRelease
+```
+
+Tonearm's face can then show the "cards waiting" complication (short text or ranged value).
+
+## How the halves talk
+
+All paths are in `lessons-core/.../Wire.kt`, shared by both sides.
+
+| Path | Way | What |
+|---|---|---|
+| `/sylibos/pack/<course>` | phone → watch, DataItem + Asset | the course pack and its ETag |
+| `/sylibos/state/<course>` | phone → watch, DataItem + Asset | every facet state the server has for the course |
+| `/sylibos/settings` | phone → watch, DataItem | lesson size, new per day, nudge windows, time zone |
+| `/sylibos/reviews` | watch → phone, message | answers not yet acknowledged |
+| `/sylibos/reviews/ack` | phone → watch, message | the ids SylibOS now holds |
+| `/sylibos/sync` | watch → phone, message | "sync now" |
+
+The watch keeps every answer until the phone acknowledges it, and lays unacknowledged answers
+over the server's states (`Sync.reconcile`), so a lesson done offline counts at once and is
+never counted twice.
