@@ -205,6 +205,15 @@ Chained into `apps/kouros/backend/package.json`'s `test` script and
 `pnpm --filter @jkos/kouros-backend test` in root `test:contracts`, right after
 `@jkos/files`.
 
+### SylibOS backend (`apps/sylibos/backend/test/`)
+
+The learning backend: subject-neutral course packs, an FSRS-5 scheduler with a two-variant mastery rule, and exercise kinds as plug-ins. `pnpm --filter @jkos/sylibos-backend test` runs both. The Chinese pack builder (`apps/sylibos/ingest/zh_hsk_pack.py`) has its own unit tests on made-up inputs, NOT on the node gate: `python3 -I -m unittest discover -s apps/sylibos/ingest/test`.
+
+| File | Assertions | Owns |
+|------|-----------|------|
+| `engine.smoke.mjs` | 44 | The pure engine with no server: FSRS-5 stability, difficulty and intervals against hand-checked values; the mastery rule (two correct answers on two different exercises graduate a facet, a miss resets learning, a lapse moves to relearning); a late answer replayed in time order; session building (relearning first, prerequisites, the kinds a device can show); and every server-graded kind (`mcq`, `typed`, `numeric`, `expr` by sampled equivalence, `order`, `match`, `cloze`). It also checks `native/sylibos-engine-cases.json` is what `scripts/engine-cases.js` writes today, because the Kotlin twin on the watch is tested against that file. |
+| `api.smoke.mjs` | 58 | Over real HTTP on a throwaway port with forged tokens: a pack imported by the CLI with media (sha256 checked, stored by hash) and two more by `POST /api/packs` (admin only, 422 with the list of problems on a bad pack); the pack `ETag` and 304; lessons per device kinds; server grading overriding a device's verdict; a repeated review id counted once; a late answer replaying its facet; learner A never seeing B's state; a v2 re-import retiring the rows it dropped; an older version and an id owned by another course both refused; settings, devices, and `checkDeclaredDatasets`. |
+
 ### @jkos/files (`packages/files/test/`)
 
 | File | Assertions | Owns |

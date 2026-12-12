@@ -89,6 +89,13 @@ const APPS = [
     id: 'jkdeploy', name: 'jkDeploy', origin: 'https://staging.jkos.net/deploy/',
     allowedRoles: ['admin'],
   },
+  {
+    id: 'sylibos', name: 'SylibOS', origin: 'https://sylibos.jkos.net',
+    allowedRoles: ['user', 'admin'],
+    upstream: 'sylibos-app:3012', health: true, api: true,
+    capabilities: true, datasets: true,
+    edge: 'standard', // GENERATED nginx server block + staging subpath (gen-nginx-weave.mjs)
+  },
 ]
 
 /* ── derivations: id → everything ────────────────────────────────────────────── */
@@ -252,6 +259,8 @@ const TEST_PORTS = Object.freeze({
   'beigeboard:routines.smoke': 3991,
   'beigeboard:routine-spec.smoke': 3992,
   'suite-prober:roundtrip': 3994,
+  // Boots SylibOS with three courses (two sample packs and one with media) and two learners.
+  'sylibos:api.smoke': 3995,
 })
 
 /** Every port with its claimant — container service ports (from `upstream`) plus

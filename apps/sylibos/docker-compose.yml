@@ -1,0 +1,27 @@
+name: jkos-prod-sylibos
+services:
+  sylibos-app:
+    build:
+      context: ../..
+      dockerfile: apps/sylibos/Dockerfile
+    container_name: sylibos-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3012"
+      DB_PATH: /data/sylibos.db
+      STATIC_DIR: /app/dist
+      MEDIA_DIR: /data/media
+    volumes:
+      # A NEW data dir, not the retired app's `sylibos-data`: the rebuild takes nothing
+      # from the old SylibOS, and that dir is still waiting on Jag (TODO.md §1).
+      - ${SYLIBOS_DATA_PATH:-/mnt/Luna/Backends/Production/sylibos-v2-data}:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - jkos-internal
+
+networks:
+  jkos-internal:
+    external: true
+    name: jkos-internal

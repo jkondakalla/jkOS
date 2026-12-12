@@ -11,10 +11,12 @@
     <string-array name="api_apps">
         <item>beigeboard</item>
         <item>kouros</item>
+        <item>sylibos</item>
     </string-array>
     <string-array name="api_bases">
         <item>https://beigeboard.jkos.net</item>
         <item>https://kouros.jkos.net</item>
+        <item>https://sylibos.jkos.net</item>
     </string-array>
     <string name="auth_origin">https://auth.jkos.net</string>
     <!-- The client id IS the applicationId, and the redirect scheme is it too: a scheme only
@@ -32,12 +34,14 @@
         <item>beigeboard</item>
         <item>lazuros</item>
         <item>kouros</item>
+        <item>sylibos</item>
     </string-array>
     <string-array name="health_urls">
         <item>https://jkos.net/health/auth</item>
         <item>https://jkos.net/health/beigeboard</item>
         <item>https://jkos.net/api/lazuros/health</item>
         <item>https://jkos.net/health/kouros</item>
+        <item>https://jkos.net/health/sylibos</item>
     </string-array>
     <string-array name="ai_apps">
         <item>lazuros</item>

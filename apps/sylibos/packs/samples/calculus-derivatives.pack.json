@@ -1,0 +1,217 @@
+{
+ "format": "sylibos.pack/1",
+ "subject": {
+  "id": "calculus",
+  "title": "Calculus"
+ },
+ "course": {
+  "id": "calculus.derivatives",
+  "title": "Derivatives (sample)",
+  "version": 1,
+  "description": "A small sample: the power rule, two standard derivatives, the chain rule."
+ },
+ "sources": [
+  {
+   "id": "sylibos-sample",
+   "title": "Sample written for testing SylibOS",
+   "license": "CC0-1.0",
+   "attribution": "Short sample, not a curriculum. Check it against primary sources before relying on it."
+  }
+ ],
+ "nodes": [
+  {
+   "id": "calc.d.unit-rules",
+   "title": "Basic rules"
+  },
+  {
+   "id": "calc.d.unit-chain",
+   "title": "The chain rule"
+  }
+ ],
+ "items": [
+  {
+   "id": "calc.d.power",
+   "node": "calc.d.unit-rules",
+   "kind": "rule",
+   "title": "Power rule",
+   "payload": {
+    "statement": "d/dx x^n = n·x^(n-1)"
+   },
+   "facets": [
+    {
+     "id": "calc.d.power.apply",
+     "name": "apply",
+     "exercises": [
+      {
+       "id": "calc.d.power.apply.x3",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of x^3"
+       },
+       "answer": {
+        "expr": "3x^2",
+        "vars": [
+         "x"
+        ]
+       }
+      },
+      {
+       "id": "calc.d.power.apply.x5",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of x^5"
+       },
+       "answer": {
+        "expr": "5x^4",
+        "vars": [
+         "x"
+        ]
+       }
+      },
+      {
+       "id": "calc.d.power.apply.slope",
+       "kind": "numeric",
+       "prompt": {
+        "text": "The slope of y = x^2 at x = 3"
+       },
+       "answer": {
+        "value": 6,
+        "tolerance": 0.001
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calc.d.sin",
+   "node": "calc.d.unit-rules",
+   "kind": "rule",
+   "title": "Derivative of sine",
+   "facets": [
+    {
+     "id": "calc.d.sin.apply",
+     "name": "apply",
+     "exercises": [
+      {
+       "id": "calc.d.sin.apply.expr",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of sin(x)"
+       },
+       "answer": {
+        "expr": "cos(x)",
+        "vars": [
+         "x"
+        ]
+       }
+      },
+      {
+       "id": "calc.d.sin.apply.mcq",
+       "kind": "mcq",
+       "prompt": {
+        "text": "d/dx sin(x) ="
+       },
+       "answer": {
+        "choices": [
+         "cos(x)",
+         "-cos(x)",
+         "sin(x)",
+         "-sin(x)"
+        ],
+        "correct": 0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calc.d.exp",
+   "node": "calc.d.unit-rules",
+   "kind": "rule",
+   "title": "Derivative of e^x",
+   "facets": [
+    {
+     "id": "calc.d.exp.apply",
+     "name": "apply",
+     "exercises": [
+      {
+       "id": "calc.d.exp.apply.expr",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of e^x"
+       },
+       "answer": {
+        "expr": "e^x",
+        "vars": [
+         "x"
+        ]
+       }
+      },
+      {
+       "id": "calc.d.exp.apply.expr2",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of 3e^x"
+       },
+       "answer": {
+        "expr": "3e^x",
+        "vars": [
+         "x"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calc.d.chain",
+   "node": "calc.d.unit-chain",
+   "kind": "rule",
+   "title": "Chain rule",
+   "requires": [
+    "calc.d.power",
+    "calc.d.sin"
+   ],
+   "payload": {
+    "statement": "d/dx f(g(x)) = f'(g(x))·g'(x)"
+   },
+   "facets": [
+    {
+     "id": "calc.d.chain.apply",
+     "name": "apply",
+     "exercises": [
+      {
+       "id": "calc.d.chain.apply.sin2x",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of sin(2x)"
+       },
+       "answer": {
+        "expr": "2cos(2x)",
+        "vars": [
+         "x"
+        ]
+       }
+      },
+      {
+       "id": "calc.d.chain.apply.sq",
+       "kind": "expr",
+       "prompt": {
+        "text": "d/dx of (3x+1)^2"
+       },
+       "answer": {
+        "expr": "6(3x+1)",
+        "vars": [
+         "x"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

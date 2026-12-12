@@ -23,4 +23,15 @@
             android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
             android:data="https://staging.jkos.net/kouros/" />
     </shortcut>
+    <shortcut
+        android:shortcutId="sylibos"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_sylibos">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="net.jkos.app.staging"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:data="https://staging.jkos.net/sylibos/" />
+    </shortcut>
 </shortcuts>

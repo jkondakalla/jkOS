@@ -1,0 +1,47 @@
+/* The suite design tokens + primitive styles (jk-sheet, jk-press, jk-tbtn, …) come
+   from @jkos/design's hub.css. injectJkOSTheme() (App.tsx) emits this app's INPUT
+   tokens (accent/fonts/radius); the derivations live in this stylesheet. */
+@import "@jkos/design/tokens.css";
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--jk-font-sans);
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.app {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+.app-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1.5rem; }
+.add-row { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; }
+.add-row input {
+  flex: 1; padding: 0.55rem 0.7rem; font: inherit;
+  border: 1px solid var(--color-line); border-radius: var(--jk-radius-button);
+  background: var(--color-card); color: inherit;
+}
+.item { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; }
+.item.done .item-title { opacity: 0.55; text-decoration: line-through; }
+.item-title { flex: 1; cursor: pointer; }
+.empty { opacity: 0.6; padding: 2rem 0; text-align: center; }
+
+/* ── courses and lessons ───────────────────────────────────────────────── */
+.course { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1rem; margin-bottom: 0.6rem; }
+.course-main { flex: 1; }
+.course-title { font-size: 1.1rem; margin: 0.15rem 0; }
+.course-desc, .course-progress { opacity: 0.75; font-size: 0.9rem; }
+.card { padding: 1.25rem; }
+.prompt { font-size: 1.35rem; margin: 0.75rem 0 1rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.cloze input { width: 8rem; margin: 0 0.3rem; font: inherit; }
+.order-row { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0; gap: 0.5rem; }
+.verdict { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; font-weight: 600; }
+.verdict.ok { color: var(--color-ok, #2f7d32); }
+.verdict.no { color: var(--color-bad, #b3261e); }
+.media { display: block; margin: 0.5rem 0; }
+.error { color: var(--color-bad, #b3261e); margin-bottom: 1rem; }
+
+.app-title { margin: 0; }

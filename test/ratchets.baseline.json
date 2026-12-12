@@ -149,6 +149,8 @@
     "apps/ordeck/src/workshop/EditorCanvas.tsx": 30,
     "apps/ordeck/src/workshop/Gallery.tsx": 11,
     "apps/ordeck/src/workshop/Inspector.tsx": 115,
-    "apps/ordeck/src/workshop/JsonTab.tsx": 18
+    "apps/ordeck/src/workshop/JsonTab.tsx": 18,
+    "apps/sylibos/src/App.tsx": 66,
+    "apps/sylibos/src/main.tsx": 2
   }
 }

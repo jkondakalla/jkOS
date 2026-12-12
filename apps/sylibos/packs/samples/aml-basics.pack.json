@@ -1,0 +1,459 @@
+{
+ "format": "sylibos.pack/1",
+ "subject": {
+  "id": "aml",
+  "title": "Anti-money laundering",
+  "description": "How money laundering works and how institutions detect and report it."
+ },
+ "course": {
+  "id": "aml.basics",
+  "title": "AML basics (sample)",
+  "version": 1,
+  "description": "A small sample course: the stages of laundering, the main US reports, due diligence."
+ },
+ "sources": [
+  {
+   "id": "sylibos-sample",
+   "title": "Sample written for testing SylibOS",
+   "license": "CC0-1.0",
+   "attribution": "Short sample, not a curriculum. Check it against primary sources before relying on it."
+  },
+  {
+   "id": "fincen",
+   "title": "FinCEN",
+   "url": "https://www.fincen.gov",
+   "license": "US government work"
+  },
+  {
+   "id": "fatf",
+   "title": "FATF Recommendations",
+   "url": "https://www.fatf-gafi.org",
+   "license": "Cite as source"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "aml.basics.stages",
+   "title": "The three stages"
+  },
+  {
+   "id": "aml.basics.reports",
+   "title": "US reports"
+  },
+  {
+   "id": "aml.basics.cdd",
+   "title": "Due diligence"
+  }
+ ],
+ "items": [
+  {
+   "id": "aml.stage.placement",
+   "node": "aml.basics.stages",
+   "kind": "term",
+   "title": "Placement",
+   "payload": {
+    "definition": "Getting illicit cash into the financial system."
+   },
+   "facets": [
+    {
+     "id": "aml.stage.placement.def",
+     "name": "definition",
+     "exercises": [
+      {
+       "id": "aml.stage.placement.def.mcq1",
+       "kind": "mcq",
+       "prompt": {
+        "text": "Which stage puts illicit cash into the financial system?"
+       },
+       "answer": {
+        "choices": [
+         "Placement",
+         "Layering",
+         "Integration"
+        ],
+        "correct": 0
+       }
+      },
+      {
+       "id": "aml.stage.placement.def.typed",
+       "kind": "typed",
+       "prompt": {
+        "text": "Name the stage where illicit cash first enters the financial system."
+       },
+       "answer": {
+        "accept": [
+         "placement"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.stage.layering",
+   "node": "aml.basics.stages",
+   "kind": "term",
+   "title": "Layering",
+   "payload": {
+    "definition": "Moving funds through many transactions to hide where they came from."
+   },
+   "facets": [
+    {
+     "id": "aml.stage.layering.def",
+     "name": "definition",
+     "exercises": [
+      {
+       "id": "aml.stage.layering.def.mcq1",
+       "kind": "mcq",
+       "prompt": {
+        "text": "Wiring funds through shell companies in several countries to obscure their origin is:"
+       },
+       "answer": {
+        "choices": [
+         "Placement",
+         "Layering",
+         "Integration"
+        ],
+        "correct": 1
+       }
+      },
+      {
+       "id": "aml.stage.layering.def.typed",
+       "kind": "typed",
+       "prompt": {
+        "text": "Name the stage that hides the trail through many transactions."
+       },
+       "answer": {
+        "accept": [
+         "layering"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.stage.integration",
+   "node": "aml.basics.stages",
+   "kind": "term",
+   "title": "Integration",
+   "payload": {
+    "definition": "Returning laundered funds to the economy as apparently legitimate wealth."
+   },
+   "facets": [
+    {
+     "id": "aml.stage.integration.def",
+     "name": "definition",
+     "exercises": [
+      {
+       "id": "aml.stage.integration.def.mcq1",
+       "kind": "mcq",
+       "prompt": {
+        "text": "Buying property with funds that now look legitimate is:"
+       },
+       "answer": {
+        "choices": [
+         "Placement",
+         "Layering",
+         "Integration"
+        ],
+        "correct": 2
+       }
+      },
+      {
+       "id": "aml.stage.integration.def.typed",
+       "kind": "typed",
+       "prompt": {
+        "text": "Name the stage where cleaned funds re-enter the economy."
+       },
+       "answer": {
+        "accept": [
+         "integration"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.stages.order",
+   "node": "aml.basics.stages",
+   "kind": "sequence",
+   "title": "The stages in order",
+   "requires": [
+    "aml.stage.placement",
+    "aml.stage.layering",
+    "aml.stage.integration"
+   ],
+   "facets": [
+    {
+     "id": "aml.stages.order.seq",
+     "name": "order",
+     "exercises": [
+      {
+       "id": "aml.stages.order.seq.order",
+       "kind": "order",
+       "prompt": {
+        "text": "Put the stages of money laundering in order."
+       },
+       "answer": {
+        "items": [
+         "Placement",
+         "Layering",
+         "Integration"
+        ]
+       }
+      },
+      {
+       "id": "aml.stages.order.seq.cloze",
+       "kind": "cloze",
+       "prompt": {
+        "text": "Fill in the stages."
+       },
+       "answer": {
+        "text": "First {{}}, then {{}}, then {{}}.",
+        "blanks": [
+         [
+          "placement"
+         ],
+         [
+          "layering"
+         ],
+         [
+          "integration"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.ctr",
+   "node": "aml.basics.reports",
+   "kind": "rule",
+   "title": "Currency Transaction Report",
+   "payload": {
+    "summary": "US banks file a CTR for cash transactions of more than $10,000 by or for one person in one business day."
+   },
+   "facets": [
+    {
+     "id": "aml.ctr.threshold",
+     "name": "threshold",
+     "exercises": [
+      {
+       "id": "aml.ctr.threshold.num",
+       "kind": "numeric",
+       "prompt": {
+        "text": "Cash above how many US dollars in one business day triggers a CTR?"
+       },
+       "answer": {
+        "value": 10000,
+        "unit": "USD"
+       }
+      },
+      {
+       "id": "aml.ctr.threshold.mcq",
+       "kind": "mcq",
+       "prompt": {
+        "text": "A CTR is required for cash transactions in one business day of more than:"
+       },
+       "answer": {
+        "choices": [
+         "$3,000",
+         "$5,000",
+         "$10,000",
+         "$15,000"
+        ],
+        "correct": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.structuring",
+   "node": "aml.basics.reports",
+   "kind": "term",
+   "title": "Structuring",
+   "requires": [
+    "aml.ctr"
+   ],
+   "payload": {
+    "definition": "Splitting cash transactions to stay under a reporting threshold. Illegal in itself in the US."
+   },
+   "facets": [
+    {
+     "id": "aml.structuring.def",
+     "name": "definition",
+     "exercises": [
+      {
+       "id": "aml.structuring.def.mcq",
+       "kind": "mcq",
+       "prompt": {
+        "text": "A customer deposits $9,500 in cash on three days running. The pattern to consider is:"
+       },
+       "answer": {
+        "choices": [
+         "Structuring",
+         "Integration",
+         "Smurfing is legal",
+         "Nothing, each is under the limit"
+        ],
+        "correct": 0
+       }
+      },
+      {
+       "id": "aml.structuring.def.flash",
+       "kind": "flash",
+       "prompt": {
+        "text": "What is structuring?"
+       },
+       "answer": {
+        "back": "Splitting cash transactions to avoid a reporting threshold. A crime in itself in the US."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.sar",
+   "node": "aml.basics.reports",
+   "kind": "rule",
+   "title": "Suspicious Activity Report",
+   "payload": {
+    "summary": "Filed with FinCEN; generally within 30 calendar days of first detecting the facts behind it."
+   },
+   "facets": [
+    {
+     "id": "aml.sar.deadline",
+     "name": "deadline",
+     "exercises": [
+      {
+       "id": "aml.sar.deadline.num",
+       "kind": "numeric",
+       "prompt": {
+        "text": "Generally, a bank files a SAR within how many calendar days of initial detection?"
+       },
+       "answer": {
+        "value": 30
+       }
+      },
+      {
+       "id": "aml.sar.deadline.mcq",
+       "kind": "mcq",
+       "prompt": {
+        "text": "A SAR is generally due within how long of initial detection?"
+       },
+       "answer": {
+        "choices": [
+         "10 days",
+         "30 days",
+         "60 days",
+         "90 days"
+        ],
+        "correct": 1
+       }
+      }
+     ]
+    },
+    {
+     "id": "aml.sar.agency",
+     "name": "where it goes",
+     "exercises": [
+      {
+       "id": "aml.sar.agency.mcq",
+       "kind": "mcq",
+       "prompt": {
+        "text": "US banks file SARs with:"
+       },
+       "answer": {
+        "choices": [
+         "FinCEN",
+         "The SEC",
+         "FATF",
+         "The IRS only"
+        ],
+        "correct": 0
+       }
+      },
+      {
+       "id": "aml.sar.agency.typed",
+       "kind": "typed",
+       "prompt": {
+        "text": "Which US bureau receives SARs?"
+       },
+       "answer": {
+        "accept": [
+         "FinCEN",
+         "Financial Crimes Enforcement Network"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aml.edd",
+   "node": "aml.basics.cdd",
+   "kind": "term",
+   "title": "Enhanced due diligence",
+   "payload": {
+    "definition": "Extra checks for higher-risk customers, such as politically exposed persons."
+   },
+   "facets": [
+    {
+     "id": "aml.edd.when",
+     "name": "when it applies",
+     "exercises": [
+      {
+       "id": "aml.edd.when.mcq",
+       "kind": "mcq",
+       "prompt": {
+        "text": "Which customer most clearly calls for enhanced due diligence?"
+       },
+       "answer": {
+        "choices": [
+         "A foreign government minister",
+         "A student opening a savings account",
+         "A retiree with a pension deposit"
+        ],
+        "correct": 0
+       }
+      },
+      {
+       "id": "aml.edd.when.match",
+       "kind": "match",
+       "prompt": {
+        "text": "Match each term to its meaning."
+       },
+       "answer": {
+        "pairs": [
+         [
+          "CDD",
+          "Standard checks on every customer"
+         ],
+         [
+          "EDD",
+          "Extra checks for higher risk"
+         ],
+         [
+          "PEP",
+          "Politically exposed person"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

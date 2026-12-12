@@ -95,6 +95,7 @@ const PINNED: Fields<PinnedState> = { loaded: b(), authed: b(), items: rows(PIN)
 const ORIGINS: { readonly [K in AppId]: SliceField } = {
   auth: s('jkAuth'), beigeboard: s('BeigeBoard'), ordeck: s('ORDECK'), staging: s('the staging origin'),
   lazuros: s('LazurOS (none: it has no browsable origin)'), kouros: s('KourOS'), jkdeploy: s('jkDeploy'),
+  sylibos: s('SylibOS'),
 };
 
 /** Every slice in a widget's scope, by the name a binding's `src` uses. */
