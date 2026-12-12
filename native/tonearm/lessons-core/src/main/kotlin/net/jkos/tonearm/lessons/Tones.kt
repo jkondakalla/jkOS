@@ -16,6 +16,13 @@ import kotlin.math.sqrt
  * The neutral tone (5) is short and unstressed, judged by length.
  *
  * Semitones relative to the speaker make it work for any voice, high or low, without setup.
+ *
+ * Shape alone can't tell every tone apart. A third tone said before another syllable, and often
+ * alone too, is only low (the "half third", 21 on Chao's scale), and low-and-level has the same
+ * shape as the first tone, which is high-and-level. Telling them apart needs to know where the
+ * syllable sits in the speaker's own range. A [Voice] learns that middle from the learner's
+ * earlier recordings; once it has enough, each tone's expected height counts as well as its
+ * shape, and a low, level third is heard as third.
  */
 object Tones {
     data class Result(
@@ -28,7 +35,39 @@ object Tones {
         /** The pitch contour in semitones around its own mean, five points. */
         val contour: DoubleArray,
         val voicedSeconds: Double,
+        /** The syllable's typical pitch in Hz (the middle of its voiced run), 0 when none. */
+        val meanHz: Double = 0.0,
     )
+
+    /**
+     * Where the middle of this speaker's voice is, learned from their recordings: each one, with
+     * the tone it was meant to have, says roughly where their middle must be (a first tone sits
+     * about [LEVELS] above it, a third below). Averaged over many recordings of different tones,
+     * one tone said too high or too low is outweighed by the others. Until it has [READY_AFTER]
+     * recordings it is not used, and tones are judged by shape alone.
+     */
+    data class Voice(val middleHz: Double = 0.0, val recordings: Int = 0) {
+        val ready get() = recordings >= READY_AFTER && middleHz > 0
+
+        /** This voice after one more recording meant as [target] (1..4; others are ignored). */
+        fun after(result: Result, target: Int): Voice {
+            if (target !in 1..4 || result.meanHz <= 0 || result.heard == 0) return this
+            val estimate = ln(result.meanHz) - LEVELS[target - 1] / 12 * ln(2.0)
+            if (middleHz <= 0) return Voice(exp(estimate), 1)
+            val weight = 1.0 / minOf(recordings + 1, 30) // the last 30 or so count
+            return Voice(exp(ln(middleHz) + weight * (estimate - ln(middleHz))), recordings + 1)
+        }
+    }
+
+    const val READY_AFTER = 8
+
+    /** Each tone's typical height in semitones above the speaker's middle, from Chao's five
+     *  levels (55, 35, 214, 51) with about two semitones a level. */
+    private val LEVELS = doubleArrayOf(3.5, 1.0, -2.0, 0.5)
+    /** A low third said without its final rise: a gentle low fall. */
+    private const val LOW_THIRD_LEVEL = -3.0
+    private val LOW_THIRD = doubleArrayOf(0.9, 0.5, 0.0, -0.5, -0.9)
+    private const val LEVEL_SIGMA = 2.5
 
     /** The four shapes, five points each, in semitones around their own mean. */
     private val TEMPLATES = arrayOf(
@@ -45,16 +84,22 @@ object Tones {
      * Grade one syllable. [samples] are mono PCM in -1..1 at [sampleRate] Hz, trimmed or not
      * (silence is skipped). [target] is 1..5.
      */
-    fun grade(samples: FloatArray, sampleRate: Int, target: Int): Result {
+    fun grade(samples: FloatArray, sampleRate: Int, target: Int, voice: Voice? = null): Result {
         val f0 = pitchTrack(samples, sampleRate)
         val hop = HOP_SECONDS
         val voiced = f0.filter { it > 0 }
         if (voiced.size < 3) return Result(0.0, 0, DoubleArray(5), DoubleArray(5), voiced.size * hop)
-        val contour = contourOf(f0)
+        val (contour, meanHz) = contourAndPitch(f0)
         val voicedSeconds = bridged(f0).count { it > 0 } * hop
-        val d = TEMPLATES.map { t -> sqrt(t.indices.sumOf { (t[it] - contour[it]).let { x -> x * x } } / t.size) }
+        fun fit(t: DoubleArray) = exp(-rms(t, contour).let { it * it } / (SIGMA * SIGMA))
         val raw = DoubleArray(5)
-        for (i in 0 until 4) raw[i] = exp(-(d[i] * d[i]) / (SIGMA * SIGMA))
+        for (i in 0 until 4) raw[i] = fit(TEMPLATES[i])
+        if (voice != null && voice.ready) {
+            val level = 12 * ln(meanHz / voice.middleHz) / ln(2.0)
+            fun height(expected: Double) = exp(-(level - expected).let { it * it } / (2 * LEVEL_SIGMA * LEVEL_SIGMA))
+            for (i in 0 until 4) raw[i] *= height(LEVELS[i])
+            raw[2] = maxOf(raw[2], fit(LOW_THIRD) * height(LOW_THIRD_LEVEL))
+        }
         // short syllables lean neutral; a full-length one is almost never neutral
         val shortness = (1 - (voicedSeconds - NEUTRAL_MAX_SECONDS) / NEUTRAL_MAX_SECONDS).coerceIn(0.0, 1.0)
         raw[4] = shortness * 1.5 * (raw.take(4).maxOrNull() ?: 0.0).coerceAtLeast(0.2)
@@ -62,8 +107,10 @@ object Tones {
         val p = DoubleArray(5) { raw[it] / sum }
         val heard = p.indices.maxByOrNull { p[it] }!! + 1
         val score = if (target in 1..5) p[target - 1] / p.max() * (if (heard == target) 1.0 else 0.8) else 0.0
-        return Result(score.coerceIn(0.0, 1.0), heard, p, contour, voicedSeconds)
+        return Result(score.coerceIn(0.0, 1.0), heard, p, contour, voicedSeconds, meanHz)
     }
+
+    private fun rms(a: DoubleArray, b: DoubleArray) = sqrt(a.indices.sumOf { (a[it] - b[it]).let { x -> x * x } } / a.size)
 
     const val HOP_SECONDS = 0.01
     private const val WINDOW_SECONDS = 0.032
@@ -143,7 +190,10 @@ object Tones {
 
     /** The longest voiced run (short gaps bridged), cleaned of octave jumps, as five semitone
      *  points around its mean. */
-    internal fun contourOf(raw: DoubleArray): DoubleArray {
+    internal fun contourOf(raw: DoubleArray): DoubleArray = contourAndPitch(raw).first
+
+    /** [contourOf], with the run's middle pitch in Hz (the median, moved by the contour's mean). */
+    private fun contourAndPitch(raw: DoubleArray): Pair<DoubleArray, Double> {
         val f0 = bridged(raw)
         var bestStart = 0; var bestLen = 0; var i = 0
         while (i < f0.size) {
@@ -171,6 +221,6 @@ object Tones {
             core.subList(a, minOf(b, core.size)).average()
         }
         val m = out.average()
-        return DoubleArray(5) { out[it] - m }
+        return DoubleArray(5) { out[it] - m } to med * Math.pow(2.0, m / 12)
     }
 }

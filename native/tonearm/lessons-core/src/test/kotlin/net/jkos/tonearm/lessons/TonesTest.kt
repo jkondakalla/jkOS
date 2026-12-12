@@ -85,4 +85,49 @@ class TonesTest {
         val r = Tones.grade(voice(180.0, 0.09) { t -> -1.0 * t }, sr, 5)
         assertEquals(5, r.heard)
     }
+
+    /** Each tone at its usual height around a speaker's middle (semitones), from Chao's levels. */
+    private val placed: Map<Int, (Double) -> Double> = mapOf(
+        1 to { _ -> 3.5 },
+        2 to { t -> -0.7 + 5 * t * t },
+        3 to { t -> -0.4 + if (t < 0.6) -4 * (t / 0.6) else -4 + 6 * ((t - 0.6) / 0.4) },
+        4 to { t -> 5 - 9 * t },
+    )
+    /** A third tone said only low, without its rise, as it usually is before another syllable. */
+    private val lowThird: (Double) -> Double = { t -> -2.2 - 1.6 * t }
+
+    @Test fun aLowLevelThirdNeedsTheSpeakersRangeToBeHeard() {
+        val middle = 160.0
+        val voice = Tones.Voice(middle, Tones.READY_AFTER)
+        val v = voice(middle, 0.4, lowThird)
+        // by shape alone a low, nearly level syllable looks like the high, level first tone
+        assertEquals(1, Tones.grade(v, sr, 3).heard)
+        val r = Tones.grade(v, sr, 3, voice)
+        assertEquals("contour ${r.contour.joinToString()}", 3, r.heard)
+        assertTrue("scored ${r.score}", r.score >= 0.6)
+        // and a high level syllable is still the first tone, not a third
+        assertEquals(1, Tones.grade(voice(middle, 0.4, placed.getValue(1)), sr, 3, voice).heard)
+    }
+
+    @Test fun everyToneAtItsHeightIsHeardWithTheSpeakersRange() {
+        for (middle in listOf(120.0, 230.0)) {
+            val voice = Tones.Voice(middle, Tones.READY_AFTER)
+            for ((tone, shape) in placed) {
+                val r = Tones.grade(voice(middle, 0.45, shape), sr, tone, voice)
+                assertEquals("tone $tone around $middle Hz", tone, r.heard)
+                assertTrue("tone $tone around $middle Hz scored ${r.score}", r.score >= 0.85)
+            }
+        }
+    }
+
+    @Test fun theSpeakersMiddleIsLearnedFromTheirRecordings() {
+        val middle = 210.0
+        var voice = Tones.Voice()
+        repeat(2) { for ((tone, shape) in placed) voice = voice.after(Tones.grade(voice(middle, 0.45, shape), sr, tone), tone) }
+        assertTrue(voice.ready)
+        val off = 12 * kotlin.math.ln(voice.middleHz / middle) / kotlin.math.ln(2.0)
+        assertTrue("middle ${voice.middleHz} Hz is $off semitones off", kotlin.math.abs(off) < 1.0)
+        // too few recordings: not used yet
+        assertTrue(!Tones.Voice(middle, Tones.READY_AFTER - 1).ready)
+    }
 }

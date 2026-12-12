@@ -177,10 +177,13 @@ fun SpeechCard(ex: PackExercise, key: Int, onAnswer: OnAnswer) {
 
 /**
  * Say the syllable with its tone. Records 1.6 seconds at 16 kHz and grades the pitch contour on
- * the watch ([Tones.grade]); nothing leaves the watch but the score and the tone it heard.
+ * the watch ([Tones.grade]); nothing leaves the watch but the score and the tone it heard. The
+ * middle of the learner's voice ([Tones.Voice]) is learned from these recordings and kept on the
+ * watch as two numbers; the recordings themselves are not kept.
  */
 @Composable
 fun ToneCard(ex: PackExercise, key: Int, onAnswer: OnAnswer) {
+    val context = LocalContext.current
     val a = ex.answer as? JSONObject
     val tone = a?.optInt("tone", 0) ?: 0
     val scope = rememberCoroutineScope()
@@ -203,10 +206,25 @@ fun ToneCard(ex: PackExercise, key: Int, onAnswer: OnAnswer) {
             scope.launch {
                 val pcm = withContext(Dispatchers.IO) { record(1.6, 16_000) }
                 recording = false
-                if (pcm == null) failed = true else result = withContext(Dispatchers.Default) { Tones.grade(pcm, 16_000, tone) }
+                if (pcm == null) failed = true else {
+                    val voice = loadVoice(context)
+                    val r = withContext(Dispatchers.Default) { Tones.grade(pcm, 16_000, tone, voice) }
+                    saveVoice(context, voice.after(r, tone))
+                    result = r
+                }
             }
         }, enabled = !recording, modifier = Modifier.padding(top = 10.dp)) { Text(if (recording) "Listening…" else "Say it") }
     }
+}
+
+private fun loadVoice(context: android.content.Context): Tones.Voice {
+    val p = context.getSharedPreferences("lessons-voice", android.content.Context.MODE_PRIVATE)
+    return Tones.Voice(p.getFloat("middleHz", 0f).toDouble(), p.getInt("recordings", 0))
+}
+
+private fun saveVoice(context: android.content.Context, v: Tones.Voice) {
+    context.getSharedPreferences("lessons-voice", android.content.Context.MODE_PRIVATE).edit()
+        .putFloat("middleHz", v.middleHz.toFloat()).putInt("recordings", v.recordings).apply()
 }
 
 /** Mono float PCM from the mic, or null when it can't be opened. RECORD_AUDIO is checked by the caller. */
