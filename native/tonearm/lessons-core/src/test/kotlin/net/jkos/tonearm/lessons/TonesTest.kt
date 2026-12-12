@@ -1,0 +1,73 @@
+package net.jkos.tonearm.lessons
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sin
+
+/** Tones synthesised as voiced sounds with a moving pitch, for two voices an octave apart. */
+class TonesTest {
+    private val sr = 16_000
+
+    /** A buzzy voiced sound (five harmonics) whose pitch follows [semitones] (over its length)
+     *  around [baseHz], with 80 ms of silence each side. */
+    private fun voice(baseHz: Double, seconds: Double, semitones: (Double) -> Double): FloatArray {
+        val pad = (0.08 * sr).toInt()
+        val n = (seconds * sr).toInt()
+        val out = FloatArray(n + 2 * pad)
+        var phase = 0.0
+        for (i in 0 until n) {
+            val t = i.toDouble() / n
+            val f = baseHz * 2.0.pow(semitones(t) / 12)
+            phase += 2 * PI * f / sr
+            var s = 0.0
+            for (h in 1..5) s += sin(h * phase) / h
+            val env = minOf(1.0, i / (0.02 * sr), (n - i) / (0.02 * sr))
+            out[pad + i] = (0.3 * s * env).toFloat()
+        }
+        return out
+    }
+
+    private val shapes: Map<Int, (Double) -> Double> = mapOf(
+        1 to { _ -> 0.0 },
+        2 to { t -> -3 + 7 * t * t },
+        3 to { t -> if (t < 0.6) -4 * (t / 0.6) else -4 + 6 * ((t - 0.6) / 0.4) },
+        4 to { t -> 4 - 9 * t },
+    )
+
+    @Test fun pitchOfASteadyVoice() {
+        val f0 = Tones.pitchTrack(voice(220.0, 0.4) { 0.0 }, sr).filter { it > 0 }
+        assertTrue(f0.size > 20)
+        assertEquals(220.0, f0.sorted()[f0.size / 2], 2.0)
+    }
+
+    @Test fun silenceIsNotATone() {
+        val r = Tones.grade(FloatArray(sr / 2), sr, 1)
+        assertEquals(0, r.heard)
+        assertEquals(0.0, r.score, 0.0)
+    }
+
+    @Test fun eachToneIsHeardInALowAndAHighVoice() {
+        for (base in listOf(120.0, 240.0)) {
+            for ((tone, shape) in shapes) {
+                val r = Tones.grade(voice(base, 0.45, shape), sr, tone)
+                assertEquals("tone $tone at $base Hz, contour ${r.contour.joinToString()}", tone, r.heard)
+                assertTrue("tone $tone at $base Hz scored ${r.score}", r.score >= 0.85)
+            }
+        }
+    }
+
+    @Test fun theWrongToneScoresLow() {
+        val r = Tones.grade(voice(180.0, 0.45, shapes.getValue(4)), sr, 2)
+        assertEquals(4, r.heard)
+        assertTrue("scored ${r.score}", r.score < 0.6)
+        assertEquals(1, Mastery.gradeOf(score = r.score))
+    }
+
+    @Test fun aShortUnstressedSyllableIsNeutral() {
+        val r = Tones.grade(voice(180.0, 0.09) { t -> -1.0 * t }, sr, 5)
+        assertEquals(5, r.heard)
+    }
+}

@@ -36,6 +36,7 @@ pnpm --filter @jkos/scene test                 # the 3-D primitive's pure layer
 pnpm --filter @jkos/weave test                 # weave + lego + idempotency + scanner/media/cursor
 pnpm --filter @jkos/widgets test               # the widget vocabulary: manifest, validator, walker, hrefs
 python3 apps/lazuros/worker/test/worker.smoke.py   # worker unit half (mocked State node)
+(cd native/tonearm && ./gradlew :lessons-core:test)   # the watch's SylibOS engine twin vs native/sylibos-engine-cases.json, strokes, tones — JDK, NOT on the node gate
 bash jkos-deploy/scripts/selftest.sh           # deploy-pipeline dry-run (read-only)
 cd music && ./.venv/bin/python -m unittest discover   # music/ — NOT on the node gate
 pnpm android:build -- :home:testDebugUnitTest      # jkOS Home's OriginPolicy vs origin-cases.json — needs the JDK, NOT on the node gate
