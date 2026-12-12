@@ -7,4 +7,5 @@ module.exports = Object.freeze({
   beigeboard: Object.freeze(["beigeboard:write"]),
   kouros: Object.freeze(["kouros:admin","kouros:write"]),
   lazuros: Object.freeze(["lazuros:write"]),
+  sylibos: Object.freeze(["sylibos:write"]),
 })

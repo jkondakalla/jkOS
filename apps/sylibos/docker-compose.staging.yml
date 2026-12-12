@@ -1,0 +1,37 @@
+name: jkos-staging-sylibos
+services:
+  sylibos-app:
+    build:
+      context: ../..
+      dockerfile: apps/sylibos/Dockerfile
+      args:
+        VITE_BASE: /sylibos/
+        # Origin only — the auth client appends /auth/... itself. A /auth suffix here
+        # yields broken /auth/auth/login URLs.
+        VITE_JKOS_AUTH_URL: https://staging.jkos.net
+        VITE_API_URL: /sylibos
+    container_name: staging-sylibos-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3012"
+      DB_PATH: /data/sylibos.db
+      STATIC_DIR: /app/dist
+      MEDIA_DIR: /data/media
+      JKOS_AUTH_URL: https://staging.jkos.net
+      SHELL_URL: https://staging.jkos.net
+      JKOS_COOKIE_SUFFIX: "_staging"
+      JKOS_AUTH_ISSUER: "jkos-auth-staging"
+    volumes:
+      # A NEW data dir, not the retired app's `sylibos-data`: the rebuild takes nothing
+      # from the old SylibOS, and that dir is still waiting on Jag (TODO.md §1).
+      - ${SYLIBOS_DATA_PATH:-/mnt/Luna/Backends/Staging/sylibos-v2-data}:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - nginx-staging-proxy
+
+networks:
+  nginx-staging-proxy:
+    external: true
+    name: nginx-staging-proxy

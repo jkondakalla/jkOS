@@ -25,6 +25,11 @@
             "id": "kouros",
             "name": "KourOS",
             "url": "https://staging.jkos.net/kouros/"
+          },
+          {
+            "id": "sylibos",
+            "name": "SylibOS",
+            "url": "https://staging.jkos.net/sylibos/"
           }
         ]
       },
@@ -37,7 +42,8 @@
           "https://jkos.net",
           "https://auth.jkos.net",
           "https://beigeboard.jkos.net",
-          "https://kouros.jkos.net"
+          "https://kouros.jkos.net",
+          "https://sylibos.jkos.net"
         ],
         "bridgeOrigin": "https://jkos.net",
         "shortcuts": [
@@ -50,6 +56,11 @@
             "id": "kouros",
             "name": "KourOS",
             "url": "https://kouros.jkos.net/"
+          },
+          {
+            "id": "sylibos",
+            "name": "SylibOS",
+            "url": "https://sylibos.jkos.net/"
           }
         ]
       }

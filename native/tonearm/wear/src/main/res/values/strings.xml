@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lessons</string>
+    <string name="due_complication">Lessons due</string>
+    <string name="tile_label">Lesson</string>
+    <string name="nudge_channel">Lesson reminders</string>
+</resources>

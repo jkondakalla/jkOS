@@ -7,14 +7,16 @@
     <color name="shell_bar">#0f0f0f</color>
     <!-- The app half of Digital Asset Links: the origins this APK claims. The web half is
          infra/nginx/assetlinks.json, served by every one of these origins. -->
-    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://auth.jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://beigeboard.jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://kouros.jkos.net\"}}]</string>
+    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://auth.jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://beigeboard.jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://kouros.jkos.net\"}},{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://sylibos.jkos.net\"}}]</string>
     <!-- Origins the TWA keeps full-screen besides the start origin. Anything else opens in
          the browser. -->
     <string-array name="additional_trusted_origins">
         <item>https://auth.jkos.net</item>
         <item>https://beigeboard.jkos.net</item>
         <item>https://kouros.jkos.net</item>
+        <item>https://sylibos.jkos.net</item>
     </string-array>
     <string name="shortcut_beigeboard">BeigeBoard</string>
     <string name="shortcut_kouros">KourOS</string>
+    <string name="shortcut_sylibos">SylibOS</string>
 </resources>

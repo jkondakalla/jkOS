@@ -70,4 +70,10 @@ export const BACKEND_DOCS = [
     docsFile: 'apps/kouros/backend/server.js',      // served from here (serveCapabilities/serveDatasets)
     exported: true,
   },
+  {
+    app: 'sylibos',
+    module: 'apps/sylibos/backend/discovery.js',    // CAPABILITIES/DATASETS as importable data
+    docsFile: 'apps/sylibos/backend/server.js',     // served from here (serveCapabilities/serveDatasets)
+    exported: true,
+  },
 ];

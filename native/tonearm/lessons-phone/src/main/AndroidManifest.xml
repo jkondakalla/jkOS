@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into Tonearm's companion manifest. The redirect scheme is Tonearm's jkAuth native
+     client's (apps/jkauth/src/native-clients.json, generated from native/shells.js): the host
+     app sets ${tonearmRedirectScheme} in its manifestPlaceholders. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!-- The watch's answers arrive here, even when the phone app is not open. -->
+        <service
+            android:name=".ReviewListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/sylibos/" />
+            </intent-filter>
+        </service>
+
+        <!-- jkAuth sends the browser back here after sign-in. -->
+        <activity
+            android:name=".RedirectActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${tonearmRedirectScheme}" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

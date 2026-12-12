@@ -509,8 +509,9 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
       { path: '/books/cover', web: 'apps/kouros/src/books/api.ts', why: 'a book\'s cover art: the same brick, under /api/books' },
     ],
     beigeboard: [],
+    sylibos: [],
   };
-  const DISCOVERY = { kouros: 'apps/kouros/backend/discovery.js', beigeboard: 'apps/beigeboard/backend/discovery.js' };
+  const DISCOVERY = { kouros: 'apps/kouros/backend/discovery.js', beigeboard: 'apps/beigeboard/backend/discovery.js', sylibos: 'apps/sylibos/backend/discovery.js' };
   const SRC = `${MOD}/src/main/java/net/jkos/app/alpha`;
   const nativeShell = shells.SHELLS.find((s) => s.android === 'native');
   const apiApps = shells.nativeConfig(nativeShell, 'debug').apiBases.map((b) => b.app);
