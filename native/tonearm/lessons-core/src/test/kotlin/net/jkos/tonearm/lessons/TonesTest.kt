@@ -66,6 +66,21 @@ class TonesTest {
         assertEquals(1, Mastery.gradeOf(score = r.score))
     }
 
+    /** A third tone often goes creaky at its low point, where pitch tracking loses the voice
+     *  for a moment. That gap must not split the tone into a fall and a rise heard alone. */
+    @Test fun aThirdToneThatGoesCreakyAtTheBottomIsStillThird() {
+        for (base in listOf(120.0, 220.0)) {
+            val v = voice(base, 0.5, shapes.getValue(3))
+            val pad = (0.08 * sr).toInt()
+            val n = (0.5 * sr).toInt()
+            // 60 ms of near silence around the dip (60% of the way through)
+            val from = pad + (n * 0.6).toInt() - (0.03 * sr).toInt()
+            for (i in from until from + (0.06 * sr).toInt()) v[i] *= 0.01f
+            val r = Tones.grade(v, sr, 3)
+            assertEquals("creaky tone 3 at $base Hz, contour ${r.contour.joinToString()}", 3, r.heard)
+        }
+    }
+
     @Test fun aShortUnstressedSyllableIsNeutral() {
         val r = Tones.grade(voice(180.0, 0.09) { t -> -1.0 * t }, sr, 5)
         assertEquals(5, r.heard)

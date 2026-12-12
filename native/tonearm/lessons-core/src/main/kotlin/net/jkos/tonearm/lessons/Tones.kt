@@ -51,7 +51,7 @@ object Tones {
         val voiced = f0.filter { it > 0 }
         if (voiced.size < 3) return Result(0.0, 0, DoubleArray(5), DoubleArray(5), voiced.size * hop)
         val contour = contourOf(f0)
-        val voicedSeconds = voiced.size * hop
+        val voicedSeconds = bridged(f0).count { it > 0 } * hop
         val d = TEMPLATES.map { t -> sqrt(t.indices.sumOf { (t[it] - contour[it]).let { x -> x * x } } / t.size) }
         val raw = DoubleArray(5)
         for (i in 0 until 4) raw[i] = exp(-(d[i] * d[i]) / (SIGMA * SIGMA))
@@ -115,8 +115,36 @@ object Tones {
         return 0.0
     }
 
-    /** The longest voiced run, cleaned of octave jumps, as five semitone points around its mean. */
-    internal fun contourOf(f0: DoubleArray): DoubleArray {
+    /** Unvoiced gaps up to this long, with voice on both sides, are bridged (see [bridged]). */
+    private const val MAX_GAP_SECONDS = 0.1
+
+    /**
+     * [f0] with short unvoiced gaps between voiced frames filled in, linearly in log pitch. A
+     * third tone often turns creaky at its lowest point, and pitch tracking loses the voice
+     * there for a few tens of milliseconds; without this the longest voiced run is only the
+     * fall or only the rise, and a dipping tone is heard as level, falling or rising.
+     */
+    internal fun bridged(f0: DoubleArray): DoubleArray {
+        val out = f0.copyOf()
+        val maxGap = (MAX_GAP_SECONDS / HOP_SECONDS).toInt()
+        var i = 0
+        while (i < out.size) {
+            if (out[i] > 0) { i++; continue }
+            var j = i
+            while (j < out.size && out[j] <= 0) j++
+            if (i > 0 && j < out.size && j - i <= maxGap) {
+                val a = ln(out[i - 1]); val b = ln(out[j])
+                for (k in i until j) out[k] = exp(a + (b - a) * (k - i + 1) / (j - i + 1))
+            }
+            i = j
+        }
+        return out
+    }
+
+    /** The longest voiced run (short gaps bridged), cleaned of octave jumps, as five semitone
+     *  points around its mean. */
+    internal fun contourOf(raw: DoubleArray): DoubleArray {
+        val f0 = bridged(raw)
         var bestStart = 0; var bestLen = 0; var i = 0
         while (i < f0.size) {
             if (f0[i] > 0) {
