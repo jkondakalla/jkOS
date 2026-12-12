@@ -70,16 +70,60 @@ object Strokes {
     /**
      * One stroke as it is drawn, for live feedback: does [drawn] pass as stroke [index]? The
      * watch shows the stroke in place when it passes and a hint when it fails, as a teacher would.
-     * Judged against the character box, not the drawing's own (a lone stroke has no box of its own).
+     *
+     * The writing card shows an empty grid, so a learner writes at their own size and place. The
+     * strokes already [kept] say what that size and place are: they are fitted onto their model
+     * strokes (one scale and one shift, see [frame]) and the new stroke is judged in that frame,
+     * so a stroke in the wrong place relative to the others still fails. The first stroke has no
+     * frame yet, so it is fitted onto its own model and judged by shape and direction alone.
      */
-    fun checkStroke(expected: List<List<Pt>>, index: Int, drawn: List<Pt>): StrokeResult {
+    fun checkStroke(expected: List<List<Pt>>, index: Int, drawn: List<Pt>, kept: List<List<Pt>> = emptyList()): StrokeResult {
         if (index !in expected.indices || drawn.isEmpty()) return StrokeResult(index, 0.0, setOf(Mistake.MISSING))
         val e = resample(expected[index])
-        val g = resample(drawn)
+        val raw = resample(drawn)
+        val pairs = kept.take(index).withIndex().filter { it.value.isNotEmpty() }
+        val f = if (pairs.isEmpty()) {
+            // judge both ways round: a backward stroke fitted forwards would look merely bent
+            val fw = frame(listOf(raw), listOf(e)); val bw = frame(listOf(raw.reversed()), listOf(e))
+            if (meanDistance(e, raw.map(fw)) <= meanDistance(e, raw.reversed().map(bw))) fw else bw
+        } else frame(pairs.map { resample(it.value) }, pairs.map { resample(expected[it.index]) })
+        val g = raw.map(f)
         val forward = meanDistance(e, g)
         val backward = meanDistance(e, g.reversed())
         return if (backward < forward && length(e) > 0.05) StrokeResult(index, scoreOf(backward) * 0.5, setOf(Mistake.REVERSED))
         else StrokeResult(index, scoreOf(forward), emptySet())
+    }
+
+    /** Model stroke [index] laid into the learner's own size and place (from the strokes already
+     *  [kept]), for the hint the watch shows after two misses. */
+    fun hint(expected: List<List<Pt>>, index: Int, kept: List<List<Pt>>): List<Pt> {
+        val pairs = kept.take(index).withIndex().filter { it.value.isNotEmpty() }
+        if (index !in expected.indices || pairs.isEmpty()) return expected.getOrElse(index) { emptyList() }
+        val f = frame(pairs.map { resample(expected[it.index]) }, pairs.map { resample(it.value) })
+        return expected[index].map(f)
+    }
+
+    /** How far a learner's size may differ from the model's, either way, before it stops counting
+     *  as their own size and starts counting against them. */
+    private const val MAX_SCALE = 2.5
+
+    /**
+     * The one scale and shift (no rotation: a tilted stroke is a mistake) that best lays the drawn
+     * points onto the model points, matched in order, by least squares. When the drawn points have
+     * no spread (a dot) only the shift is fitted.
+     */
+    internal fun frame(drawn: List<List<Pt>>, model: List<List<Pt>>): (Pt) -> Pt {
+        val p = drawn.flatten(); val q = model.flatten()
+        val px = p.sumOf { it.x } / p.size; val py = p.sumOf { it.y } / p.size
+        val qx = q.sumOf { it.x } / q.size; val qy = q.sumOf { it.y } / q.size
+        var num = 0.0; var den = 0.0
+        for (i in p.indices) {
+            val ax = p[i].x - px; val ay = p[i].y - py
+            num += ax * (q[i].x - qx) + ay * (q[i].y - qy)
+            den += ax * ax + ay * ay
+        }
+        val k = (if (den < 1e-9) 1.0 else num / den).coerceIn(1 / MAX_SCALE, MAX_SCALE)
+        return { pt -> Pt(qx + (pt.x - px) * k, qy + (pt.y - py) * k) }
     }
 
     private fun scoreOf(d: Double) = (1 - d / ZERO_AT).coerceIn(0.0, 1.0)

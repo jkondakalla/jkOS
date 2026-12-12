@@ -73,4 +73,49 @@ class StrokesTest {
         assertEquals(0.5, r[2].x, 1e-9)
         assertEquals(1.0, r[4].x, 1e-9)
     }
+
+    // 王: three horizontals and a vertical, top, middle, vertical, bottom (the real order).
+    private val wang = listOf(
+        listOf(Pt(0.2, 0.2), Pt(0.8, 0.2)),
+        listOf(Pt(0.25, 0.5), Pt(0.75, 0.5)),
+        listOf(Pt(0.5, 0.2), Pt(0.5, 0.85)),
+        listOf(Pt(0.15, 0.85), Pt(0.85, 0.85)),
+    )
+
+    /** Every stroke checked live, as the watch does, each against the strokes already kept. */
+    private fun liveScores(expected: List<List<Pt>>, drawn: List<List<Pt>>) =
+        drawn.indices.map { i -> Strokes.checkStroke(expected, i, drawn[i], drawn.take(i)) }
+
+    @Test fun aSmallerShiftedCharacterPassesStrokeByStroke() {
+        // the writing card shows an empty grid: a beginner writes smaller and off to one side,
+        // and every stroke is still right
+        for (k in listOf(0.6, 1.0, 1.3)) {
+            val drawn = wang.map { wobble(it, dx = 0.12 * (1 - k), dy = -0.1 * (1 - k), k = k) }
+            val r = liveScores(wang, drawn)
+            assertTrue("size $k: ${r.map { it.score }}", r.all { it.score >= Strokes.PASS })
+        }
+    }
+
+    @Test fun aStrokeInTheWrongPlaceFailsOnceTheSizeIsKnown() {
+        // the third stroke of 王 drawn as a vertical off to the right, where no stroke goes
+        val drawn = wang.map { wobble(it, dx = 0.1, k = 0.7) }
+        val wrong = listOf(Pt(0.85, 0.2), Pt(0.85, 0.85)).let { wobble(it, dx = 0.1, k = 0.7) }
+        val r = Strokes.checkStroke(wang, 2, wrong, drawn.take(2))
+        assertTrue("scored ${r.score}", r.score < Strokes.PASS)
+        assertTrue(Strokes.checkStroke(wang, 2, drawn[2], drawn.take(2)).score >= Strokes.PASS)
+    }
+
+    @Test fun theFirstStrokeIsJudgedByShapeAndDirection() {
+        val small = wobble(wang[0], dx = 0.1, dy = 0.2, k = 0.6)
+        assertTrue(Strokes.checkStroke(wang, 0, small).score >= Strokes.PASS)
+        assertTrue(Strokes.checkStroke(wang, 0, wang[2]).score < Strokes.PASS) // a vertical for a horizontal
+        assertEquals(setOf(Mistake.REVERSED), Strokes.checkStroke(wang, 0, small.reversed()).mistakes)
+    }
+
+    @Test fun theHintAppearsWhereTheLearnerIsWriting() {
+        val drawn = wang.map { wobble(it, dx = 0.1, k = 0.7) }
+        val h = Strokes.hint(wang, 2, drawn.take(2))
+        assertEquals(drawn[2][0].x, h[0].x, 1e-6)
+        assertEquals(drawn[2][1].y, h[1].y, 1e-6)
+    }
 }

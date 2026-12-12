@@ -52,7 +52,8 @@ import net.jkos.tonearm.lessons.Tones
 import org.json.JSONObject
 
 /**
- * Draw the character. Each stroke is checked as it lands ([Strokes.checkStroke]): a good one
+ * Draw the character on an empty grid. Each stroke is checked as it lands ([Strokes.checkStroke]),
+ * in the size and place the learner's earlier strokes set: a good one
  * stays, a wrong one shakes the wrist and fades, and after two misses on the same stroke the
  * model stroke is shown. When the last stroke lands the whole drawing is graded once
  * ([Strokes.grade]); hints lower the score, so a hinted character is a "hard" at best.
@@ -87,7 +88,7 @@ fun InkCard(ex: PackExercise, model: List<List<Strokes.Pt>>, key: Int, onAnswer:
                             val stroke = current
                             current = emptyList()
                             if (stroke.size < 2) return@detectDragGestures
-                            val check = Strokes.checkStroke(model, kept.size, stroke)
+                            val check = Strokes.checkStroke(model, kept.size, stroke, kept.toList())
                             if (check.score >= Strokes.PASS) {
                                 kept += stroke
                                 misses = 0
@@ -109,7 +110,7 @@ fun InkCard(ex: PackExercise, model: List<List<Strokes.Pt>>, key: Int, onAnswer:
                 drawRect(Color(0x22FFFFFF))
                 drawLine(Color(0x22FFFFFF), Offset(size.width / 2, 0f), Offset(size.width / 2, size.height))
                 drawLine(Color(0x22FFFFFF), Offset(0f, size.height / 2), Offset(size.width, size.height / 2))
-                if (misses >= 2 && kept.size < model.size) drawPath(path(model[kept.size]), Color(0x66FFD54F), style = style)
+                if (misses >= 2 && kept.size < model.size) drawPath(path(Strokes.hint(model, kept.size, kept.toList())), Color(0x66FFD54F), style = style)
                 kept.forEach { drawPath(path(it), Color.White, style = style) }
                 if (current.size > 1) drawPath(path(current), Color(0xFF80DEEA), style = style)
             }
