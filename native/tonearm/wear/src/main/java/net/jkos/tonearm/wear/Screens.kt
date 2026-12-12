@@ -84,7 +84,8 @@ fun CardScreen(lesson: Lesson, index: Int, micGranted: Boolean, askMic: () -> Un
 /** Right or wrong, shown for a moment before the next card. */
 @Composable
 fun Verdict(ok: Boolean, detail: String?, then: () -> Unit) {
-    LaunchedEffect(Unit) { delay(if (ok) 700 else 1800); then() }
+    // a bare "Right" can go quickly; anything to read (the answer, a note on how it is said) stays
+    LaunchedEffect(Unit) { delay(if (ok && detail == null) 700 else 2200); then() }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (ok) "Right" else "Not quite", style = MaterialTheme.typography.titleMedium)
         if (detail != null) Text(detail, textAlign = TextAlign.Center)
@@ -92,6 +93,10 @@ fun Verdict(ok: Boolean, detail: String?, then: () -> Unit) {
 }
 
 private fun JSONObject.text() = optString("text", "")
+
+/** A pack may add `answer.note`, shown with the verdict: how a word is said (一样 is said
+ *  yíyàng), or another thing worth knowing at the moment of answering. */
+fun noteOf(answer: JSONObject?): String? = answer?.optString("note", "")?.takeIf { it.isNotEmpty() }
 private fun JSONArray.strings() = (0 until length()).map { getString(it) }
 
 @Composable
@@ -103,7 +108,8 @@ fun McqCard(ex: PackExercise, key: Int, onAnswer: OnAnswer) {
     val p = picked
     if (p != null) {
         val r = Mcq.grade(correct, listOf(p))
-        Verdict(r.correct, if (r.correct) null else choices[correct.first()]) { onAnswer(null, r.score, r.correct, mapOf("choice" to p), null) }
+        val detail = listOfNotNull(if (r.correct) null else choices[correct.first()], noteOf(a)).joinToString("\n").ifEmpty { null }
+        Verdict(r.correct, detail) { onAnswer(null, r.score, r.correct, mapOf("choice" to p), null) }
         return
     }
     ScalingLazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

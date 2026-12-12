@@ -138,7 +138,8 @@ fun SpeechCard(ex: PackExercise, key: Int, onAnswer: OnAnswer) {
     if (!available || failed) { FlashFallback(ex, key, onAnswer); return }
     heard?.let { h ->
         val ok = h.filterNot { it.isWhitespace() }.contains(target)
-        Verdict(ok, if (ok) null else "Heard: $h") { onAnswer(null, null, ok, mapOf("heard" to h), null) }
+        val detail = listOfNotNull(if (ok) null else "Heard: $h", noteOf(a)).joinToString("\n").ifEmpty { null }
+        Verdict(ok, detail) { onAnswer(null, null, ok, mapOf("heard" to h), null) }
         return
     }
     val recognizer = remember(key) { SpeechRecognizer.createSpeechRecognizer(context) }
