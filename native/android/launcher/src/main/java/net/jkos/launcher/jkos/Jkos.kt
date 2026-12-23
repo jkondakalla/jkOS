@@ -35,6 +35,8 @@ object Jkos {
     /** False until BeigeBoard has answered at least once on this install (or the cache had a day). */
     var loaded by mutableStateOf(false); private set
     var offline by mutableStateOf(false); private set
+    /** The suite's one AI switch (`preferences.ai.enabled`). */
+    internal var ai = true; private set
 
     private val board get() = BearerClient("beigeboard") { "${Auth.config.apiBases.getValue("beigeboard")}/api/" }
     private val account get() = BearerClient("jkAuth") { "${Auth.config.authOrigin}/auth/" }
@@ -51,10 +53,11 @@ object Jkos {
                 loaded = true
             }
         }
+        ai = Auth.store.readPref("ai") != "off"
         runCatching { Auth.store.readPref("look")?.let { look = parseLook(JSONObject(it)) } }
     }
 
-    fun clear() { today = emptyList(); look = null; loaded = false; offline = false; ticking.clear() }
+    fun clear() { News.clear(); ai = true; today = emptyList(); look = null; loaded = false; offline = false; ticking.clear() }
 
     private var day = LocalDate.now()
 
@@ -95,6 +98,8 @@ object Jkos {
             runCatching {
                 withContext(Dispatchers.IO) { JSONObject(account.call("GET", "${Auth.config.authOrigin}/auth/profile").text) }
             }.onSuccess { p ->
+                val on = p.optJSONObject("preferences")?.optJSONObject("ai")?.opt("enabled") != false
+                if (on != ai) { ai = on; withContext(Dispatchers.IO) { Auth.store.writePref("ai", if (on) "on" else "off") } }
                 val t = p.optJSONObject("preferences")?.optJSONObject("theme")
                 if (t != null) {
                     val pair = if (t.has("primary")) t else t.optJSONObject("dark") ?: t

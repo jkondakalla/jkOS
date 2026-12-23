@@ -140,6 +140,7 @@ fun SettingsScreen(a: MainActivity, page: String) {
                 "health" -> a.askHealth()
                 "music" -> askForMusic(a)
                 "tonearm" -> a.openTonearm()
+                "news" -> a.openNews()
                 "lock" -> a.sheet = SheetSpec("Replace your lock screen wallpaper? Android won't let an app keep a copy of the one you have.", listOf(
                     "Replace it" to { a.setLock(true) },
                     "Keep mine" to {},
@@ -211,6 +212,9 @@ private fun Page(scroll: ScrollState = rememberScrollState(), content: @Composab
 
 private fun plural(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
 
+/** Settings that live in an app of their own, inside this one. */
+private val OWN_APPS = setOf("news", "tonearm")
+
 @Composable
 private fun FrontPage(c: Config, s: SettingsStatus, host: SettingsHost) {
     if (!s.isDefaultHome) {
@@ -228,6 +232,7 @@ private fun FrontPage(c: Config, s: SettingsStatus, host: SettingsHost) {
             if (c.hidden.isNotEmpty()) "${c.hidden.size} hidden" else null).joinToString(", ")),
         Triple("less", "Less phone time", listOfNotNull("Code in Apps".takeIf { c.appsCode }, if (c.focusDelay == 0) "pause off" else "${plural(c.distracting.size, "focus app")}").joinToString(", ")),
         Triple("region", "Region & weather", "${zoneCity(c.zone)}, ${placeName(c.place)}"),
+        Triple("news", "News", if (Ticker.on) "A headline beside the date, every ${if (Ticker.every == 60) "hour" else "${Ticker.every} minutes"}" else "Not on Home"),
         Triple("tonearm", "Tonearm", "Your music and your watch"),
         Triple("jkos", "jkOS account", s.jkUser ?: "Not signed in"),
         Triple("phone", "Phone access", "$allowed of 4 allowed"),
@@ -237,7 +242,7 @@ private fun FrontPage(c: Config, s: SettingsStatus, host: SettingsHost) {
     Panel(padding = 0.dp) {
         rows.forEachIndexed { i, (id, name, now) ->
             if (i > 0) Perf(Modifier.padding(horizontal = 16.dp))
-            NavRow(name, now, out = id == "tonearm") { if (id == "tonearm") host.action(id) else host.go(id) }
+            NavRow(name, now, out = id in OWN_APPS) { if (id in OWN_APPS) host.action(id) else host.go(id) }
         }
     }
 }

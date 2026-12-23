@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A folded paper (ink ramp) with an accent headline; inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#8A8984" android:pathData="M72,38h9a3,3 0 0 1 3,3v32a6,6 0 0 1 -12,0z" />
+    <path android:fillColor="#ECEBE7" android:pathData="M30,29h40a3,3 0 0 1 3,3v41a6,6 0 0 0 5,6h-45a6,6 0 0 1 -6,-6v-41a3,3 0 0 1 3,-3z" />
+    <path android:fillColor="#7FB7FF" android:pathData="M34,36h32v7h-32z" />
+    <path android:fillColor="#333333" android:pathData="M34,49h14v14h-14z" />
+    <path android:strokeColor="#555555" android:strokeWidth="2.6" android:pathData="M53,51h13M53,56h13M53,61h13M34,69h32" />
+</vector>

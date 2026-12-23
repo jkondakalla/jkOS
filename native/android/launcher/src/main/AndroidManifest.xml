@@ -3,7 +3,8 @@
   jkOS Launcher — a phone's home screen on a colour e-ink face, with the person's BeigeBoard day.
 
   Least privilege, by line:
-   • INTERNET: BeigeBoard + jkAuth (derived bases only), and the Open-Meteo forecast.
+   • INTERNET: BeigeBoard, AngelOS + jkAuth (derived bases only), the Open-Meteo forecast, and four
+     news feeds, read without any sign-in, for when AngelOS can't be asked.
    • READ_CALENDAR: today's events from the phone's own calendars, read on the device.
    • ACCESS_COARSE_LOCATION: the forecast's place, rounded to ~1 km before it leaves. Never fine.
    • EXPAND_STATUS_BAR: swipe down on Home opens the notification shade.
@@ -22,7 +23,7 @@
      Tonearm: its screen (an app icon), and three doors in the :tonearm process, each guarded: the
      media watcher (BIND_NOTIFICATION_LISTENER_SERVICE), the bridge to the person's own apps (a
      signature permission) and the watch listener (its base class turns away all but Play services).
-     Also the live wallpaper, which only the system can bind (BIND_WALLPAPER).
+     News's screen, an app icon too. Also the live wallpaper, which only the system can bind (BIND_WALLPAPER).
    • allowBackup="false" + dataExtractionRules: the sealed session and the cached day stay put.
    • networkSecurityConfig: https only, system CAs only.
 -->
@@ -169,6 +170,21 @@
             android:label="@string/tonearm"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.tonearm">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- News: likewise an app of its own, inside this one. -->
+        <activity
+            android:name=".NewsActivity"
+            android:configChanges="assetsPaths|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale"
+            android:exported="true"
+            android:icon="@mipmap/news"
+            android:label="@string/news"
+            android:launchMode="singleTop"
+            android:taskAffinity="${applicationId}.news"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

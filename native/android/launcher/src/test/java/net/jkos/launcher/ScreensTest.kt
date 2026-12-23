@@ -25,14 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.github.takahirom.roborazzi.captureRoboImage
-import net.jkos.launcher.jkos.BoardItem
 import net.jkos.launcher.plex.PlexItem
 import net.jkos.launcher.tonearm.Disc
 import net.jkos.launcher.tonearm.Fav
 import net.jkos.launcher.tonearm.Shelf
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
-import net.jkos.launcher.jkos.JkLook
+import net.jkos.launcher.jkos.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -76,6 +75,15 @@ class ScreensTest {
         Day(today.toString(), 3, 48, 31), Day(today.plusDays(1).toString(), 3, 45, 30), Day(today.plusDays(2).toString(), 53, 55, 41),
     ), now, "auto")
 
+    private fun story(id: String, title: String, about: String, source: String, n: Int, min: Int) = Story(id, title, about, "https://example.com/$id", source, now - min * 60_000L, n, true)
+    private val paper = listOf(
+        story("a", "Harbor bridge closes for six weeks after inspectors find cracks in its steel", "The city shut the harbor bridge on Monday after a yearly inspection found 14 cracks in the main span. Ferries will run every ten minutes while engineers replace the damaged beams, and trucks must take the ring road.", "AP News", 26, 9),
+        story("b", "Central bank holds rates steady and hints at a cut in the spring", "Policymakers left the rate unchanged for a third meeting, citing slower price rises and a cooling job market.", "Reuters", 14, 21),
+        story("c", "Two-day storm leaves thousands without power along the coast", "Crews from four states are repairing lines, and most homes should have power again by Friday.", "BBC", 11, 48),
+        story("d", "New telescope returns its first pictures of a nearby planet", "", "NPR", 5, 130),
+        story("e", "Museum returns forty bronzes to the town they were taken from", "The pieces go on show there in March.", "The Guardian", 4, 200),
+    )
+
     private fun model(config: Config = Config(pinned = pinned.map { it.key }), dnd: Boolean = false) = HomeModel(
         config = config, now = now, zone = zone,
         events = listOf(
@@ -89,7 +97,7 @@ class ScreensTest {
         ),
         boardLinked = true, weather = weather, steps = 6412, calories = 976,
         battery = 82, charging = false, alarm = at(7, 0) + 86_400_000, dnd = dnd,
-        breakMs = 107 * 60_000L, pinned = pinned, calendarDenied = false,
+        breakMs = 107 * 60_000L, pinned = pinned, calendarDenied = false, headline = paper[0],
     )
 
     private object NoActions : HomeActions {
@@ -236,7 +244,7 @@ class ScreensTest {
         Tile("ks", "KourOS", "net.jkos.kouros"),
         Tile("jk", "jkOS Alpha", "net.jkos.app.alpha"),
         Tile("bk", "Bank", "com.example.bank"),
-        Tile("ta", "Tonearm", "net.jkos.launcher"),
+        Tile("ta", "Tonearm", "net.jkos.launcher"), Tile("ne", "News", "net.jkos.launcher"),
         Tile("st", "Steam", "com.valvesoftware.android.steam.community"),
         Tile("ms", "Maps", "com.google.android.apps.maps"),
         Tile("sl", "Slack", "com.Slack", work = true),
@@ -444,6 +452,25 @@ class ScreensTest {
     @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmDeckLight() = tonearm("62-tonearm-deck-light", true, false, linked)
     @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmDeckDark() = tonearm("63-tonearm-deck-dark", true, true, linked)
     @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmNew() = tonearm("64-tonearm-new", false, false, TonearmModel(allowed = false, reach = Reach.Found(listOf("Galaxy Watch")), now = now))
+
+    // ── News: the list, a report, its settings, and the list with no AngelOS behind it ──
+    private val cited = listOf("AP News", "Reuters", "BBC", "The Hill", "CNBC").mapIndexed { i, n -> Cited(i + 1, n, "Harbor bridge closes after cracks are found in the main span", "https://example.com/$i") }
+    private val report = Report(paper[0], "idle", "written", now - 120_000L, listOf(
+        "Inspectors found 14 cracks in the main span during a yearly check on Sunday night." to listOf(1, 2, 3, 4), "Ferries will run every ten minutes from 5 in the morning until midnight." to listOf(2),
+        "Trucks over 12 tons must take the ring road, which adds about 40 minutes." to listOf(3, 5)),
+        listOf(Quote("We found damage we could not leave open to traffic", "Ana Ruiz, the mayor", 1)), "", "Who pays for the repairs has not been decided.",
+        cited, cited + cited.map { it.copy(source = it.source + " 2") }, 6, 12, 5)
+    private val account = NewsAccount(listOf("Chicago", "Space"), true, true)
+    private fun news(name: String, deck: Boolean, dark: Boolean, m: NewsModel) = looks(name, deck, dark) { NewsView(m, object : NewsActions {}) }
+    private val full = NewsModel(stories = paper, from = NewsFrom.Angelos, signedIn = true, account = account, now = now)
+    @Test fun newsJournal() = news("90-news-journal", false, false, full)
+    @Test fun newsJournalDark() = news("91-news-journal-dark", false, true, full)
+    @Test fun newsDeckDark() = news("92-news-deck-dark", true, true, full)
+    @Test fun newsWire() = news("93-news-wire", false, false, NewsModel(stories = paper.map { it.copy(report = false, sources = 2) }, from = NewsFrom.Wire, now = now))
+    @Test @RConfig(qualifiers = "w427dp-h1500dp-xxhdpi") fun newsReport() = looks("94-news-report", false, false) { StoryView(OpenStory(paper[0], report), now, object : NewsActions {}) }
+    @Test fun newsReportWriting() = looks("95-news-report-writing", true, false) { StoryView(OpenStory(paper[1], report.copy(story = paper[1], state = "writing", how = null, points = emptyList(), quotes = emptyList(), unclear = "")), now, object : NewsActions {}) }
+    @Test fun newsSettings() = looks("96-news-settings", false, false) { NewsSettingsView(full, object : NewsActions {}) }
+    @Test fun newsSettingsAlone() = looks("97-news-settings-alone", true, true) { NewsSettingsView(NewsModel(from = NewsFrom.Wire, now = now), object : NewsActions {}) }
 
     // The lock screen's picture alone: the phone's own clock, disc and keys go on top of it.
     private fun lock(name: String, deck: Boolean, dark: Boolean) {

@@ -28,7 +28,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * The jkOS masthead: the date tab and temperature on their rule, the clock, and what is
+ * The jkOS masthead: the date tab and the news on their rule, the clock, and what is
  * beside it: the record, else (no player on the phone, or no access to it) battery and alarm. The one fixed part of Home, the same on every arrangement and above every widget, so
  * whatever the person builds below still reads as jkOS. It is not a [Block], and no setting
  * moves, sizes or hides it; it only takes the face's colours and type. (Jag's call, 2026-12-21.)
@@ -36,9 +36,8 @@ import java.util.Locale
 @Composable
 internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
     val ink = LocalInk.current
-    val c = m.config
     val t = Instant.ofEpochMilli(m.now).atZone(m.zone)
-    // Date tape and the temperature, on a rule.
+    // Date tape and the headline running by, on a rule.
     Row(verticalAlignment = Alignment.CenterVertically) {
         val date = t.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US) + " " +
             t.month.getDisplayName(TextStyle.SHORT, Locale.US) + " " + t.dayOfMonth
@@ -48,9 +47,7 @@ internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
             .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
             T(date, size = 19.sp, weight = FontWeight.SemiBold, role = Role.Title, fx = Fx.Knockout, color = if (ink.dark) ink.paper else ink.onInk)
         }
-        Spacer(Modifier.weight(1f))
-        // A reading hours old isn't the temperature now.
-        m.weather?.takeIf { m.now - it.at < 4 * 3_600_000L }?.let { T(temp(it.tempF, c.units), size = 19.sp, weight = FontWeight.Medium, role = Role.Readout, fx = Fx.Press) }
+        m.headline?.let { s -> Headline(s, Modifier.weight(1f).height(tab), { act.article(s.url) }, act::news) }
     }
     Box(Modifier.fillMaxWidth().height(2.dp).background(ink.ink))
 

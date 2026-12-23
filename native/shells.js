@@ -98,10 +98,11 @@ const SHELLS = [
   {
     // A phone's everyday home screen: the device's apps on a colour e-ink face, the phone's own
     // calendar, weather and Health Connect, and the person's BeigeBoard day beside them. Unlike
-    // jkOS Home (a kiosk WebView of ORDECK) it is native, and it reaches BeigeBoard alone —
-    // least privilege: its Bearer token is never sent to any other app.
+    // jkOS Home (a kiosk WebView of ORDECK) it is native, and it reaches BeigeBoard and
+    // AngelOS (the headline beside the date, and the News screen) — least privilege: its Bearer token
+    // is never sent to any other app.
     id: 'jkos-launcher', name: 'jkOS Launcher', package: 'net.jkos.launcher',
-    start: 'ordeck', reach: ['beigeboard'], module: 'launcher',
+    start: 'ordeck', reach: ['beigeboard', 'angelos'], module: 'launcher',
     android: 'native', channel: 'beta2W',
   },
   {

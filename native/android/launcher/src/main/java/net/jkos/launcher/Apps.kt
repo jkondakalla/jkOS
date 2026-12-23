@@ -80,7 +80,7 @@ object AppRepo {
                         a.componentName.packageName, a.componentName, u, u != me,
                         a.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)
                 }
-            }.filter { (it.pkg == own && it.component.className != MainActivity::class.java.name) || (it.pkg != "net.jkos.launcher" && !it.pkg.startsWith("net.jkos.launcher.")) } // Of these, only our own Tonearm.
+            }.filter { (it.pkg == own && it.component.className != MainActivity::class.java.name) || (it.pkg != "net.jkos.launcher" && !it.pkg.startsWith("net.jkos.launcher.")) } // Of these, only our own Tonearm and News.
                 .sortedWith(compareBy(byLabel) { it.label })
             main.post { apps = list; onReload() }
         }

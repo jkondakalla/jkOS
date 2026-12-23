@@ -247,6 +247,16 @@ fits together: [ARCHITECTURE.md § 4](ARCHITECTURE.md#4--the-apps).
 - **The small model can't write a whole card reliably** (3 of 7 in one test). ORDECK therefore
   has it fill in a guided draft, and "Copy for Claude" hands the full brief to a stronger model.
 
+### AngelOS, the news
+
+Built 2026-12-23 and tested on Emily with live feeds and the real model; **never deployed**.
+
+- **You:** put the sign-in key in `apps/angelos/.env` on the NAS (as for the other apps), deploy staging, and add the
+  `angelos.jkos.net` DNS record before promoting to production. Reports need LazurOS running (above); without it they
+  are the outlets' own sentences.
+- **After the deploy,** open News on the phone signed in to jkOS. That path has run only against sample data: until
+  AngelOS answers, the launcher shows headlines straight from AP, Reuters, BBC and NPR.
+
 ---
 
 ## 6 · The widget rescope — every screen is widgets

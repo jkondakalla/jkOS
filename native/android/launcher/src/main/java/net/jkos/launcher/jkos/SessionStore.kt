@@ -158,7 +158,8 @@ internal class SessionStore(context: Context) {
      *  sign-out. A write changes one key and keeps the others. */
     fun readPref(key: String): String? = read(PREFS)?.let { if (it.isNull(key)) null else it.optString(key) }
 
-    fun writePref(key: String, value: String) = write(PREFS, (read(PREFS) ?: JSONObject()).put(key, value))
+    /** One at a time: two at once would each put back what the other had not yet seen. */
+    @Synchronized fun writePref(key: String, value: String) = write(PREFS, (read(PREFS) ?: JSONObject()).put(key, value))
 
     fun clearPrefs() = AtomicFile(File(dir, PREFS)).delete()
 

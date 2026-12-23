@@ -288,6 +288,15 @@ permissions, Tonearm's guards, exported components, redirect filter, package vis
   - `play-services-wearable` is the launcher's one Google Play services dependency. It adds no
     permission; Fragment is pinned beside it only because it drags in a broken 1.1.
 
+- **News is inside it too** (`NewsActivity`, `Ticker.kt`, `jkos/News.kt`, `jkos/Wire.kt`): its own icon and Recents
+  card, AngelOS's stories and reports, and every news setting. The masthead's right end is its headline.
+  - *Home never asks for a report.* `News.beat` runs while Home is drawn, reads the list at most every ten
+    minutes, and so never uses the AI. Only the News screen calls `POST /api/reports`.
+  - *`Wire` stands in* while AngelOS can't be asked: four public feeds, headlines only, no token sent.
+    check:native holds its three hosts. AP and Reuters come through Google News.
+  - *The headline changes every 15 minutes* (or 30, or 60) to the best story not shown for six hours.
+  - Its settings are in their own file (`Ticker`), because Home writes `Config` whole.
+
 Pure rules (blocks, the page's sums, search, sections, the code, day arithmetic) are in `Logic.kt`, held by `LogicTest`.
 
 ## 5 · jkOS Alpha — the native app

@@ -74,6 +74,7 @@ import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.delay
 import net.jkos.launcher.jkos.Auth
 import net.jkos.launcher.jkos.Jkos
+import net.jkos.launcher.jkos.News
 import net.jkos.launcher.tonearm.Deck
 import net.jkos.launcher.tonearm.Resume
 import net.jkos.launcher.tonearm.WatchState
@@ -144,7 +145,7 @@ class MainActivity : ComponentActivity() {
         prefs = Prefs(this)
         config = prefs.load()
         Auth.init(this)
-        Jkos.warm()
+        Jkos.warm(); News.warm(); Ticker.init(this)
         AppRepo.init(this)
         Plex.init(this); Favorites.init(this)
         Widgets.init(this)
@@ -340,6 +341,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun openNews() { startActivity(Intent(this, NewsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     fun openTonearm() { startActivity(Intent(this, TonearmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     /** Something more on Home. It is one page, so what wouldn't fit isn't put there. */
@@ -497,7 +499,7 @@ class MainActivity : ComponentActivity() {
                     notice = Notice("$name is hidden", "Undo") { update { it.copy(hidden = it.hidden - key) } }
                 } else null,
                 "App info" to { AppRepo.info(key) },
-                // Tonearm is part of this app: uninstalling it would take Home with it.
+                // Tonearm and News are part of this app: uninstalling one would take Home with it.
                 if (AppRepo.find(key)?.system != true && pkg != packageName) "Uninstall" to { AppRepo.uninstall(this@MainActivity, key) } else null,
             ))
         }

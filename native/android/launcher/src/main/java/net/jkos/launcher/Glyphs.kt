@@ -458,6 +458,23 @@ object Glyphs {
         "..##+++++##.....",
         "....#####.......",
     )
+    // News: a folded paper, its headline, its picture and its columns.
+    val news = g(
+        "................",
+        ".############...",
+        ".#wwwwwwwwww#...",
+        ".#w########w###.",
+        ".#wwwwwwwwww#+#.",
+        ".#w****w###w#+#.",
+        ".#w****wwwww#+#.",
+        ".#w****w###w#+#.",
+        ".#wwwwwwwwww#+#.",
+        ".#w########w#+#.",
+        ".#wwwwwwwwww#+#.",
+        ".#w#####w##w###.",
+        ".#wwwwwwwwww##..",
+        ".############...",
+    )
     // Plex: the bold curved chevron of Plex's mark, without its dark tile; the record above
     // keeps Plexamp apart from it.
     val plex = g(
@@ -499,6 +516,7 @@ object Glyphs {
         val l = label.lowercase()
         return when {
             l == "tonearm" -> tonearm
+            l == "news" -> news
             p.contains("plexamp") -> plexamp
             p.contains("plexapp") -> plex
             p.contains("youtube.music") || p.contains("spotify") ||
@@ -545,7 +563,7 @@ object Glyphs {
             p.contains("whatsapp") || p.contains("spotify") || p.contains("vending") -> Pigment.Green
             p.contains("youtube") || p.contains("netflix") || p == "com.google.android.gm" -> Pigment.Red
             p.contains("plex") -> Pigment.Ochre
-            label.equals("tonearm", true) -> Pigment.Blue
+            label.equals("tonearm", true) || label.equals("news", true) -> Pigment.Blue
             p.contains("anthropic") || p.contains("firefox") || p.contains("fenix") || p.contains("duckduckgo") -> Pigment.Orange
             p.contains("telegram") || p.contains("thoughtcrime") || p.contains("chrome") || p.contains("outlook") ||
                 p.contains("gemini") || p.contains("messaging") -> Pigment.Blue
@@ -564,7 +582,7 @@ object Glyphs {
             else -> Pigment.Teal
         }
         // The second hue ('*') is glass or a globe: Firefox's globe.
-        val second = when (forPackage(pkg, label)) { firefox -> Pigment.Blue; tonearm -> Pigment.Ochre; else -> brand ?: kind }
+        val second = when (forPackage(pkg, label)) { firefox -> Pigment.Blue; tonearm, news -> Pigment.Ochre; else -> brand ?: kind }
         return (brand ?: kind) to second
     }
 

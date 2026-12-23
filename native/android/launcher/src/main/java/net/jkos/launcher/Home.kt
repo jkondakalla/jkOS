@@ -3,6 +3,7 @@ package net.jkos.launcher
 import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
+import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import androidx.compose.foundation.background
@@ -75,6 +76,8 @@ import kotlinx.coroutines.delay
 import net.jkos.launcher.jkos.Auth
 import net.jkos.launcher.jkos.BoardItem
 import net.jkos.launcher.jkos.Jkos
+import net.jkos.launcher.jkos.News
+import net.jkos.launcher.jkos.Story
 import net.jkos.launcher.plex.Plex
 import net.jkos.launcher.tonearm.Fav
 import net.jkos.launcher.tonearm.Favorites
@@ -117,6 +120,8 @@ data class HomeModel(
     /** On the record, or last on it. Null where there is no record: no player, or no access to one. */
     val playing: Playing? = null,
     val shelf: Shelf = Shelf(),
+    /** The news beside the date; null with it switched off, or before there is any. */
+    val headline: Story? = null,
 )
 
 interface HomeActions {
@@ -142,6 +147,8 @@ interface HomeActions {
     fun player() {}
     fun start(f: Fav) {}
     fun favorites() {}
+    fun article(url: String) {}
+    fun news() {}
     /** The room Home was drawn in, upright. */
     fun measured(room: HomeRoom) {}
 }
@@ -169,7 +176,10 @@ fun HomeScreen(a: MainActivity) {
         pinned = c.pinned.map { Tile(it, a.labelOf(it), AppRepo.pkgOf(it)) },
         calendarDenied = f.calendarDenied, weatherIssue = f.weatherIssue, offline = Jkos.offline,
         playing = a.deck.last, shelf = Favorites.shelf(),
+        headline = News.headline.takeIf { Ticker.on },
     )
+    // Only while Home is drawn: nothing here runs, or fetches, behind another app.
+    LaunchedEffect(now, Ticker.on, Ticker.every, Ticker.following) { if (Ticker.on) News.beat(now, Ticker.every, Ticker.following) }
     LaunchedEffect(a.deck.now) { Favorites.heard(a.deck.now); if (a.deck.now?.pkg == Sessions.AUDIBLE) Favorites.reread() }
     LaunchedEffect(Favorites.trouble) {
         Favorites.trouble?.let { t ->
@@ -178,6 +188,8 @@ fun HomeScreen(a: MainActivity) {
         }
     }
     HomeView(model, object : HomeActions {
+        override fun article(url: String) { a.intent(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        override fun news() = a.openNews()
         override fun open(key: String) = a.open(key)
         override fun hold(key: String) = a.appSheet(key, fromHome = true)
         override fun drawer() { a.screen = Screen.Drawer }
@@ -226,12 +238,6 @@ fun shortTime(ms: Long, z: ZoneId): String = shortTime(Instant.ofEpochMilli(ms).
 fun duration(ms: Long): String {
     val m = (ms / 60_000).toInt()
     return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
-}
-
-fun temp(f: Double, units: String): String {
-    val c = ((f - 32) * 5 / 9).roundToInt()
-    val fi = f.roundToInt()
-    return when (units) { "f" -> "$fi°F"; "c" -> "$c°C"; else -> "$fi°F / $c°C" }
 }
 
 private fun deg(f: Int, units: String) = if (units == "c") "${((f - 32) * 5.0 / 9).roundToInt()}°" else "$f°"

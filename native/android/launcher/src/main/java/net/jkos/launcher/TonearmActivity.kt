@@ -204,7 +204,7 @@ fun TonearmView(m: TonearmModel, act: TonearmActions) {
 }
 
 @Composable
-private fun Say(text: String, small: Boolean = false) = T(text, Modifier.padding(horizontal = 16.dp, vertical = 5.dp), size = if (small) 13.sp else 15.sp,
+internal fun Say(text: String, small: Boolean = false) = T(text, Modifier.padding(horizontal = 16.dp, vertical = 5.dp), size = if (small) 13.sp else 15.sp,
     color = LocalInk.current.muted, lineHeight = if (small) 18.sp else 21.sp)
 
 @Composable
@@ -278,7 +278,7 @@ private fun WatchGroup(m: TonearmModel, act: TonearmActions) = Group("Watch") {
 
 /** A name and how it stands. */
 @Composable
-private fun Fact(name: String, state: String, ok: Boolean) =
+internal fun Fact(name: String, state: String, ok: Boolean) =
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Led(ok)
         Spacer(Modifier.width(10.dp))

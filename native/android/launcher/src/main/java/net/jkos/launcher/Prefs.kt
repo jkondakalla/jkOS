@@ -27,7 +27,7 @@ data class Config(
     val blocks: List<Block> = Block.BUILT_IN.map { Block(it) },
     val stats: List<String> = listOf("zone", "steps", "break"),
     val zone: String = "America/Chicago",
-    val units: String = "both", // f | c | both
+    val units: String = "f", // f | c
     val place: String = "", // "" = automatic, else "Name|lat|lon"
     val swipeUp: Boolean = true,
     val swipeDown: Boolean = true,

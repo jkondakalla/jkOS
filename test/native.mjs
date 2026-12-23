@@ -804,10 +804,10 @@ for (const [MOD, NAME, PLAYBACK] of [
     'MainActivity lost its HOME or its LAUNCHER filter: installed, it would show no icon');
   const exported = comps.filter((c) => c.exported).map((c) => c.name).sort();
   const alias = comps.find((c) => c.name === 'ViewPermissionUsageActivity');
-  check(JSON.stringify(exported) === JSON.stringify(['.HealthRationaleActivity', '.LiveRecordService', '.MainActivity', '.PinWidgetActivity', '.RedirectActivity', '.TonearmActivity',
+  check(JSON.stringify(exported) === JSON.stringify(['.HealthRationaleActivity', '.LiveRecordService', '.MainActivity', '.NewsActivity', '.PinWidgetActivity', '.RedirectActivity', '.TonearmActivity',
       '.tonearm.BridgeReceiver', '.tonearm.MediaWatcherService', '.tonearm.WatchListenerService', 'ViewPermissionUsageActivity'])
       && !!alias && /android:permission="android\.permission\.START_VIEW_PERMISSION_USAGE"/.test(alias.attrs),
-    'jkOS Launcher exports only Home, the sign-in redirect, the widget pin request, the Health Connect rationale (its alias behind START_VIEW_PERMISSION_USAGE), the live wallpaper and Tonearm',
+    'jkOS Launcher exports only Home, the sign-in redirect, the widget pin request, the Health Connect rationale (its alias behind START_VIEW_PERMISSION_USAGE), the live wallpaper, News and Tonearm',
     `jkOS Launcher exports ${JSON.stringify(exported)}, or the permission-usage alias lost its START_VIEW_PERMISSION_USAGE guard`);
   // Tonearm. Notification access is the widest thing a person can hand this app, so it is held to
   // the one use it is asked for: the system filters every notification out, and no code reads one.
@@ -874,9 +874,15 @@ for (const [MOD, NAME, PLAYBACK] of [
     'outside the jkos package nothing in jkOS Launcher touches the token, the session store or the authed HTTP client',
     `token-capable calls outside jkos/: ${leak.join(', ')}`);
   const clients = [...inPkg.flatMap(([, s]) => [...s.matchAll(/BearerClient\("[^"]*"\)\s*\{\s*(".*?\/")\s*\}/g)].map((m) => m[1].trim()))];
-  check(clients.length === 2 && clients.every((r) => /^"\$\{Auth\.config\.(apiBases\.getValue\("beigeboard"\)\}\/api\/|authOrigin\}\/auth\/)"$/.test(r)),
-    "jkOS Launcher's two Bearer clients are rooted at the derived BeigeBoard API base and jkAuth's /auth/ — nowhere else",
+  check(clients.length === 3 && clients.every((r) => /^"\$\{Auth\.config\.(apiBases\.getValue\("(?:beigeboard|angelos)"\)\}\/api\/|authOrigin\}\/auth\/)"$/.test(r)),
+    "jkOS Launcher's three Bearer clients are rooted at the derived BeigeBoard and AngelOS API bases and jkAuth's /auth/ — nowhere else",
     `jkOS Launcher BearerClient roots: ${JSON.stringify(clients)}`);
+  // Without AngelOS the headlines come from public feeds. Those requests carry nothing of the person's.
+  const feeds = inPkg.find(([p]) => p.endsWith('/Wire.kt'))?.[1] || '';
+  const feedHosts = [...new Set([...feeds.matchAll(/"https?:\/\/([^/"$]+)/g)].map((m) => m[1]))].sort().join();
+  check(feedHosts === 'feeds.bbci.co.uk,feeds.npr.org,news.google.com' && !/"http:/.test(feeds) && !/BearerClient|accessToken|Authorization|Cookie/.test(feeds),
+    'jkOS Launcher reads its stand-in headlines from three named hosts, over https, with no token',
+    `Wire.kt reaches ${feedHosts}, or sends something of the person's with a feed request`);
   const store = inPkg.find(([p]) => p.endsWith('SessionStore.kt'))?.[1] || '';
   check(/KeystoreBox\("net\.jkos\.launcher\.session"\)/.test(store) && /context\.noBackupFilesDir/.test(store)
       && [...store.matchAll(/out\.write\(([^\n]*)\)/g)].every((x) => /^box\.seal\(/.test(x[1])),

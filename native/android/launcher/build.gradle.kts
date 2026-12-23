@@ -100,14 +100,15 @@ android {
             test.dependsOn(robolectricJars)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty("robolectric.dependency.dir", robolectricJars.get().destinationDir.absolutePath)
+            // Robolectric, for the renders and for NewsTest's XML and JSON.
+            test.jvmArgs(
+                "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+                "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                "--add-opens=java.base/java.io=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+            )
             // The screenshot renders run only when asked for (-Pjkos.screens), and write PNGs.
             if (project.hasProperty("jkos.screens")) {
-                test.jvmArgs(
-                    "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
-                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
-                    "--add-opens=java.base/java.io=ALL-UNNAMED",
-                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
-                )
                 test.systemProperty("roborazzi.test.record", "true")
                 test.systemProperty("jkos.screensDir", layout.buildDirectory.dir("screens").get().asFile.absolutePath)
                 test.filter.includeTestsMatching("*ScreensTest*")

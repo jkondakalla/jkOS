@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.jkos.launcher.jkos.Auth
 import net.jkos.launcher.jkos.Jkos
+import net.jkos.launcher.jkos.News
 
 /**
  * Where jkAuth's sign-in returns (`<applicationId>:/oauth2redirect?code&state`). It hands the
@@ -34,7 +35,7 @@ class RedirectActivity : Activity() {
         super.onCreate(savedInstanceState)
         Auth.init(applicationContext)
         intent?.dataString?.let { raw ->
-            scope.launch { Auth.completeSignIn(raw); Jkos.refresh() }
+            scope.launch { Auth.completeSignIn(raw); News.again(); Jkos.refresh() }
         }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()

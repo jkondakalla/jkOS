@@ -308,7 +308,7 @@ internal fun RegionPage(c: Config, s: SettingsStatus, host: SettingsHost) {
     Group("Weather") {
         val name = if (c.place.isBlank()) "Automatic" else c.place.substringBefore('|')
         NavRow("Weather place", listOfNotNull(name, issueText(s.weatherIssue)).joinToString("\n")) { host.go("place") }
-        Segments("Temperature", listOf("f" to "°F", "c" to "°C", "both" to "Both"), c.units) { v -> host.update { it.copy(units = v) } }
+        Segments("Temperature", listOf("f" to "°F", "c" to "°C"), if (c.units == "c") "c" else "f") { v -> host.update { it.copy(units = v) } }
     }
 }
 
