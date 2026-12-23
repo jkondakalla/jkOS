@@ -675,6 +675,13 @@ that code can reopen it.
 
 ## Docker, deploy & infra
 
+- **A recursive ZFS snapshot does not put children inside the parent's `.zfs/snapshot`.** Each app's
+  data directory under `/mnt/Luna/Backends` is its own dataset, so in the parent's snapshot it is an
+  EMPTY directory; the data is in the child's own `.zfs/snapshot/<same name>`. The first backup
+  script read only the parent's, and would have reported success with no database in the archive.
+  `jkos-backup.sh` now reads each child and fails when a `*.db` on the live tree is missing from the
+  copy.
+
 - **Docker reads the `.dockerignore` at the root of the build *context*, not the one beside the
   Dockerfile.** (BuildKit also honours `<Dockerfile>.dockerignore` beside it; nothing else.) Every
   app here builds with `context: ../..`, so `apps/<id>/.dockerignore` files listing `.env` and
@@ -1031,18 +1038,6 @@ Every trap here was hit building `native/` on 2026-09-24; see [NATIVE.md](NATIVE
   behaviour that affects production still means editing and deploying the *staging* repo copy of
   `infra/nginx/`; a production-only deploy that happens to touch `infra/nginx/` in its own
   checkout has no effect on the running edge at all, because that checkout isn't what's mounted.
-
-- **LazurOS's Node backend registers every route at its *full* edge path (e.g.
-  `/api/lazuros/health`), unlike every other peer, which registers routes relative to a prefix
-  nginx strips before proxying.** A generic "strip prefix, proxy to service root" nginx/vite-dev
-  rule that works for every other app 404s every LazurOS route. `infra/nginx/gen-nginx-weave.mjs`
-  special-cases LazurOS to **preserve** the `/api/lazuros` prefix rather than strip it — verify
-  this convention (documented directly in the generator's own comments) before assuming a new
-  peer app follows the same stripping rule every other one does. ⚠️ Its **declared** paths are
-  still relative (`/query`, not `/api/lazuros/query`) like every app's: `docs.js` exports
-  `ROUTE_PREFIX` and `server.js` mounts each declared path under it. Declaring the full path
-  made every consumer (`runCommand`, the console, an ORDECK widget) POST
-  `/api/lazuros/api/lazuros/query`; `checkDocShape` now refuses a path starting `/api/`.
 
 - **KourOS's listening session is live only because KourOS is ONE process.** Who is connected
   (which devices hold an open SSE stream, and so which one a command can reach) lives in an

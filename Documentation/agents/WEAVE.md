@@ -57,6 +57,12 @@ where its two siblings cache for the life of the page. And it can only be valida
 per-request — `defineActivity` checks the *declaration* at boot with an empty event list,
 then checks its own answer before serving it.
 
+**What the assistant is offered.** ORDECK's assistant (`@jkos/harness`) turns every declared
+dataset and capability into a tool, so a new app is usable by it with no extra work. To keep
+something out, declare `ai: false` on a capability (an import door) or on one body field
+(a colour, an internal ref). The door still accepts it; the model just never sees it. Labels are
+what the model reads, so name a field the way a person would say it.
+
 ### 2b · The ext_ref namespace (BB-5)
 
 An `ext_ref` is `"<scheme>:<rest>"` — one opaque string saying "this thing lives at
@@ -95,9 +101,9 @@ tidier and tell a reader nothing the declaration does not.
 
 ### 2a · The activity contract (XC-2)
 
-**⭐ Declare one shape; do not share an implementation.** Three apps keep a per-user record
-of what happened, in four honest schemas: KourOS's `history` and `book_history`,
-BeigeBoard's `started_at`/`completed_at` columns on `items`, LazurOS's `jobs` queue.
+**⭐ Declare one shape; do not share an implementation.** Two apps keep a per-user record
+of what happened, in three honest schemas: KourOS's `history` and `book_history`,
+and BeigeBoard's `started_at`/`completed_at` columns on `items`.
 
 ⚠️ **The first two are field-for-field identical and were invented independently, months
 apart.** Read that as the finding rather than as sloppiness — neither author was careless.
@@ -119,10 +125,10 @@ vocabulary), `at`, `ref`, `label`, `ms`, `completed`.
   canonical millisecond-ISO format (XC-1) rather than merely parsed. A second-resolution
   stamp here re-introduces exactly the sort bug `wireTime.js` exists to stop.
 - **`ms` means time ACTUALLY spent**, not elapsed wall-clock — one field, one meaning across
-  four apps, which is the entire value of having a contract. BeigeBoard and LazurOS report
+  four apps, which is the entire value of having a contract. BeigeBoard reports
   `null` rather than a plausible-looking different number.
 - **`completed` is tri-state.** `null` is a real answer — either the act has no notion of
-  finishing (a BeigeBoard `start`) or it has not finished yet (a queued LazurOS job) — and
+  finishing (a BeigeBoard `start`) or it has not finished yet (a queued job) — and
   both differ from `false`, which asserts it ran and did not complete.
 - **`kinds` are per-app, never a suite-wide enum.** "Listened" and "trained" are different
   acts; flattening them into one vocabulary loses both questions.
@@ -222,7 +228,7 @@ A capability declares **`resolves`** alongside **`returns`**.
 - **Job completion is itself a trigger event.**
 - **Any capability declaring `returns: JOB_HANDLE` MUST declare `resolves`.**
 
-⚠️ Every LazurOS capability declares `returns: JOB_HANDLE` — correct for the HTTP
+⚠️ An async capability declares `returns: JOB_HANDLE` — correct for the HTTP
 response, useless for composition. Without this rule `validateTriggerTypes` cheerfully
 type-checks a job handle into a task title, and the binding vocabulary the widget factory
 rests on inherits the hole.
@@ -237,9 +243,7 @@ AS the result** — the shape that would satisfy a naive check while reinstating
 read it*. An app with an async capability now declares exactly one dataset with `shape: 'jobs'`
 (`weave/src/shared/jobs.js`): a `job_id` filter matching the row `id`, rows carrying
 `id`/`status`/`result`/`error`, and `DONE`/`FAILED` as the only ends (every other status is the
-app's own "not yet"). A DONE row's `result` holds **exactly the fields `resolves` declares** —
-LazurOS used to store the worker's raw `{ response, model }`, so `parse-task` declared
-`{ items, defaults }` and answered neither. `86-async-contract` fails an app with no single jobs
+app's own "not yet"). A DONE row's `result` holds **exactly the fields `resolves` declares**. `86-async-contract` fails an app with no single jobs
 dataset, or a handle that is not its `job_id`. This is what lets a widget's form follow any
 app's async command to its answer with no per-app code.
 
@@ -254,7 +258,7 @@ collection's delta triggers on insert *and* update).
 - **Every dataset read accepts both.**
 
 ⚠️ **As found:** FIVE hand-rolled clamps that disagreed — KourOS had two in one file, plus
-jkAuth's, BeigeBoard's library at a 2000 ceiling, and LazurOS's queue claim.
+jkAuth's, and BeigeBoard's library at a 2000 ceiling.
 **You cannot merge a fan-out across apps whose pages have inconsistent bounds**, which is
 why this blocked the activity contract rather than being tidy-up.
 
@@ -338,20 +342,11 @@ it), and the doors that are never idempotent by construction use them:
   wrapper — a preview writes nothing and a rejected plan is not a first attempt, so neither may
   consume the key. The import strips the key before reading the document's shape, or the
   single-item form carries it into the item as an unknown field.
-- **LazurOS's five job doors.** Each one enqueues work; a repeated key hands back the first job's
-  handle, and a replay neither probes nor wakes the backend. The key never reaches the stored
-  payload.
-- ⚠️ **LazurOS's write-back sends `lazuros:writeback:<job id>`.** A job can legitimately finish
-  *twice* — the reaper requeues one that outran its timeout while the first worker is still
-  running, and both post DONE — and each DONE used to import the whole tree into BeigeBoard again.
-  The job id is the identity of the result, so it is the key; the model's own output can never
-  choose it.
 
 Doors that are idempotent by construction do not declare it — a PATCH, a DELETE, the routine
 imports (idempotent by slug), a deload (sets an override), a rescan. **The protection is the field
 appearing in a capability's declared `body`, never the existence of the constant**, and
-`check:rulings` now holds that for every `create*` door, every async door, and every door the
-LazurOS write-back targets (derived from its routing table, not listed).
+`check:rulings` now holds that for every `create*` door, and every async door.
 
 ⚠️ **A present key that cannot be honoured is refused, not ignored.** An over-long or non-string
 key used to read as "no key", so the write landed with no dedup and a 201 — the outcome the key
@@ -419,17 +414,15 @@ invalidation bus-key prefix (`<id>.<resource>`), all derived. Never re-type the 
 
 ### Step 1 — the registry row, and when you need a migration
 
-`seedAppRegistry()` runs on **every** jkAuth boot and inserts any missing row, so a
-**brand-new** app id gets its `app_registry` row at the next restart with no migration.
+`seedAppRegistry()` runs on **every** jkAuth boot. It inserts any missing row, so a
+**brand-new** app id gets its `app_registry` row at the next restart, and it re-derives every
+existing row's `api_base`, `health_path`, `capabilities_path`, `datasets_path`,
+`activity_path` and `ai` from the manifest. Neither needs a migration.
 
-⚠️ **It only ever INSERTs. It never UPDATEs.** The moment you change an already-seeded
-app's `api_base`, `health_path`, `capabilities_path`, `datasets_path`, `name`, `origin`,
-`allowed_roles` or `ai`, **the deployed database keeps the old values forever unless you
-write a migration.** That is why migrations 012 (weave metadata), 013 (`datasets_path`)
-and 014 (BeigeBoard's `/api/bb` → `/api/beigeboard` rename) exist, and **015** is the
-precedent for inserting a late-arriving app (LazurOS) by hand. Every one pulls its values
-from `registrySeed()` rather than re-typing them, so the migration cannot drift from the
-source. Do the same.
+⚠️ **It never changes an existing row's `name`, `origin` or `allowed_roles`,** and it never
+deletes a row. Those decide who reaches what, so a deployed database keeps the old values
+until **a migration** changes them. Pull the values from `registrySeed()` rather than
+re-typing them, so the migration cannot drift from the source.
 
 `getAppOrigins()` and `roleClaims()` cache for the process lifetime: **a registry change
 needs a jkAuth restart**, not just a redeploy of your app.
@@ -539,7 +532,7 @@ a hand-written per-app list you must **enlist** in (§4); **owed** means decided
 | 2 | Edge slug == app id | derived | `prove` `slug-vs-id` (**drift**) |
 | 3 | Edge reachability | `edge:'standard'` → generated nginx | `check:nginx` (**fails**) + `nginx-coverage` (**drift**) |
 | 4 | Identity | `weaveAuth(opts)` | **no gate** — runtime only (`exit(1)` in prod with no key) |
-| 5 | Write authorization | `weaveWriteGate({scope})` | app smoke tests; the scope refusal per declared capability only in LazurOS's `worker-e2e` (Part F) |
+| 5 | Write authorization | `weaveWriteGate({scope})` | app smoke tests; no per-capability scope-refusal test today |
 | 6 | Scope namespace `<id>:verb`, declared on every write capability | `scopeFor(id, verb)`; `scopes` (an array — `docShape` refuses a singular `scope`) on each non-GET capability, then `node packages/suite-manifest/scripts/gen-scopes.mjs` | `prove` `scope-identifier` (**drift**) + `check:scopes` (**fails** on an undeclared write scope or a stale jkAuth copy) |
 | 7 | Cross-origin | `weaveCors(resolver)` | **unenforced** |
 | 8 | Liveness | `healthHandler(service)` | `prove --live` `live-health` (**drift**, live only) |

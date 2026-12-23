@@ -804,7 +804,7 @@ Class families: `.player-bar`, `.pb-left/center/right`, `.pb-meta` (artwork is `
   immediate fallback; `variant` `tile` for a grid, `thumb` for a player bar), `<MatchPanel>`, `<AsyncView loading error empty>`,
   `<JkOSTheme config>` (declarative
   `injectJkOSTheme`), `<SettingsDrawer>` (THE settings tray — every app mounts it; extras
-  go in its `extra` slot; its AI section is gated on the jkAuth `lazuros.enabled` kill
+  go in its `extra` slot; its AI section is gated on the jkAuth `ai.enabled` kill
   switch).
 - Hooks: `useBreakpoint()`, `usePointerDrag` (the one drag gesture primitive —
   immediate/distance/hold activation, capture + click-suppress; 4px threshold so taps

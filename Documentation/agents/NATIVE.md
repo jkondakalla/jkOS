@@ -8,8 +8,8 @@ Installable apps that show the suite. They come in two kinds:
   which is why Capacitor was rejected for KourOS.
 - **Native apps** (`android: 'native'`) have no page at all. Their UI is Kotlin and Compose,
   they call their start app's API directly, and they sign in through jkAuth's **native sign-in**
-  (PKCE in a Custom Tab), holding a Bearer token rather than a cookie. jkOS Alpha is the one
-  (§ [5](#5--jkos-alpha--the-native-app)).
+  (PKCE in a Custom Tab), holding a Bearer token rather than a cookie. There are three: jkOS Alpha
+  (§ [5](#5--jkos-alpha--the-native-app)), the KourOS app (§ [5a](#5a--kouros--the-listening-app)) and jkOS Launcher.
 
 For the operator's runbook (build, sign, install, verify), see
 [OPERATIONS.md § Native apps](../OPERATIONS.md#native-apps-android--desktop).
@@ -20,6 +20,8 @@ For the operator's runbook (build, sign, install, verify), see
 | **KourOS** | `net.jkos.kouros` | Android, Linux | TWA / Electron | KourOS | KourOS + jkAuth |
 | **jkOS Home** | `net.jkos.home` | Android | home-screen launcher | ORDECK | every suite app with its own origin |
 | **jkOS Alpha** | `net.jkos.app.alpha` | Android | native (Compose + Media3) | ORDECK | BeigeBoard's and KourOS's APIs, jkAuth, and (staging) the health probes, by Bearer token |
+| **KourOS (native)** | `net.jkos.kouros.app` | Android | native (Compose + Media3), module `:kouros` | its own Home | KourOS's API and jkAuth's `/auth/`, by Bearer token |
+| **jkOS Launcher** | `net.jkos.launcher` | Android | native home screen (Compose), module `:launcher` | its own Home | BeigeBoard's API and jkAuth's `/auth/`, by Bearer token |
 
 KourOS is part of jkOS **and** its own app (Plex and Plexamp): its own icon, its own entry in
 recents, and `kouros.jkos.net` links open in it. jkOS Home is ORDECK as a home panel on a
@@ -51,10 +53,13 @@ native/
 │   │   └── src/<shell><Debug|Release>/res/   GENERATED per variant
 │   ├── home/              :home — the launcher (Kotlin)
 │   │   └── src/<debug|release>/res/          GENERATED per build type
+│   ├── listen/            :listen — the library both listening apps stand on: auth/ (jkAuth: sign-in, the
+│   │                      session, the one API client) and kouros/ (the API, the player, the listening session)
+│   ├── kouros/            :kouros — the KourOS app: the look and the screens, nothing else
 │   └── ordeck/            :ordeck — jkOS Alpha, the native app (Kotlin + Compose + Media3)
 │       ├── src/<debug|release>/res/          GENERATED: api_apps + api_bases, auth_origin, client_id, redirect_uri, portal_url, the health probes
 │       └── src/main/java/net/jkos/app/alpha/ the shell; one package per app beneath it:
-│           auth/ (jkAuth: sign-in, the session, the one API client), kouros/, beigeboard/, ordeck/
+│           auth/ (the account screen), kouros/ (its screens), beigeboard/, ordeck/
 ├── *-cases.json           shared vectors the app and the web or server both pass: play contexts, the session,
 │                          the HUD shelf, the HUD's order, BeigeBoard's bodies
 └── desktop/               Electron — OUTSIDE the pnpm workspace (own lockfile)
@@ -70,7 +75,7 @@ Nothing about a shell is typed twice. `shells.js` declares only what is a real d
 name, package, which app it opens on, what it reaches, and its Android kind. From that:
 
 - **Origins** come from `@jkos/suite-manifest`. `reach: 'suite'` means every app with its own
-  production origin (so not LazurOS, which has none, and not jkDeploy, which lives under the
+  production origin (so not an origin-less gateway, and not jkDeploy, which lives under the
   staging origin). jkAuth is always added, because sign-in is a full-page redirect to it.
   Adding an app to the suite reaches those shells with no edit in `native/`.
 - **The icon and bar colour** come from the start app's **web manifest**
@@ -93,7 +98,7 @@ name, package, which app it opens on, what it reaches, and its Android kind. Fro
   and `<package>:/oauth2redirect` its redirect URI. `gen-native.mjs` writes the same pair into
   the app's `shell.xml` *and* into `apps/jkauth/src/native-clients.json`, the list jkAuth
   honours, so the APK and the server can't disagree about where a code may be sent. A native
-  app's Gradle module is named after its start app (`:ordeck`), and `settings.gradle.kts`
+  app's Gradle module is its row's `module`, or its start app when it names none (`:ordeck`), and `settings.gradle.kts`
   includes every one listed in `shells.json`.
 
 The generated files are **checked in**, not built inside Gradle: an origin list is a grant, and a
@@ -173,6 +178,116 @@ origin-scoped listeners gets no bridge at all (the page still works).
   WebView doesn't forward Media Session the way Chrome does, so for music on a phone, use the
   KourOS app.
 
+## 4b · jkOS Launcher — the native home screen
+
+A phone's everyday home screen (`native/android/launcher`, row `jkos-launcher` in `shells.js`,
+`module: 'launcher'` because `:ordeck` is taken). The device's apps in one of four looks (below),
+with the phone's own calendar,
+Open-Meteo weather and Health Connect steps/calories beside the person's BeigeBoard day, which
+can be ticked off from Home. Signs in through jkAuth's native sign-in under its own client id,
+and reaches **BeigeBoard alone** (plus `/auth/profile` for the look). Every first-frame input is
+read from local files before `setContent`, and even its debug (staging) build is
+non-debuggable and R8-shrunk, so Home opens without a load. check:native § 7b holds its
+permissions, Tonearm's guards, exported components, redirect filter, package visibility, and that only
+`jkos/SessionStore.kt` writes jkOS data (Keystore-sealed). Renders:
+`pnpm android:build -- :launcher:testDebugUnitTest -Pjkos.screens` → `launcher/build/screens/`.
+
+- **The masthead is fixed** (`Masthead.kt`): date tab, temperature, clock and the lines beside it.
+  It is the standard jkOS part over every arrangement, so it is not a `Block` and no setting moves,
+  sizes or hides it. The clock (`BigTime`), Fraunces on light and Josefin Slab on dark, fills one box in every look: same figure height, same cell
+  per digit, same foot line, with AM/PM pinned to it. Beside it is the record, always (`MastheadPlayer`): what
+  is playing, or was last. Without a record app or access to it, battery and alarm (`MastheadInfo`).
+- **Home is one page and never scrolls.** Under the masthead is a list of blocks (`Block` in
+  `Logic.kt`, saved in `Config.blocks`): readouts, today, weather, any app's widget. `shareOut` gives
+  each row its height so the page is exactly full; `splitDay` decides how many events and forecast
+  days fit, and "+N more" opens the whole day. `HomeRoom.fits` is asked before anything is added: a
+  widget that won't fit is offered another's place. If large text or a turned phone leaves too
+  little, the last blocks give way and a line says which. `Lines` holds the line heights both the
+  sums and the drawing use, so change them there.
+- **Made for the Pixel 11 Pro** (1280 × 2856 at 480 dpi, 427 × 952 dp): the renders use that size.
+- **Two settings make the look, two choices each**: Styling (`Config.styling`: Journal or Deck) and
+  Color (`Config.color`: light or dark, or empty to go as jkOS is). Journal is cardstock (`kraft`,
+  `tube`), with grain, optional pressed type, and on dark a layer of depth (`Glass.kt`: edge shading
+  alone). Deck is a device's screen (`moss`, and `oled` in true black): mono type and no paper
+  effects, which `Config.worn()` takes off without losing the person's Journal settings.
+- **Icons are glyphs, made by styling** (`Glyph` in `Pin.kt`): matte vinyl pins on Journal, inlays on
+  Deck (a screen's colours on black, quiet inks on moss). An app with no drawn glyph has its own icon
+  traced into one (`smallIcon`, `trace`). A glyph in three colours or more has neutral lines.
+- **Widgets** (`Widgets.kt`) are ordinary AppWidgets. There is no BIND_APPWIDGET permission, so
+  Android asks the person. A widget takes the face's theme colours, is re-inked, or stays as made.
+  `PinWidgetActivity` (exported) receives another app's "add to home screen", the Claude app's
+  included; it checks the request and accepts only on Add, after binding. `Brief.kt` writes the
+  design brief a person hands to Claude for a widget in the current face; it holds nothing personal.
+- **Apps on Home open at once; from the Apps list they ask for a code** (`CodeGate.kt`): four digits
+  shown on screen, on a pad shuffled each time. It is friction, not access control. App shortcuts
+  held from Apps go through it too. A focus app's pause comes after it. `Config.appsCode` turns it off.
+- **Headers have an edge** (`PageHeader` in `Header.kt`): a folder's flap, round-shouldered on light
+  Journal and cut square on Deck. There is no back key: the Back gesture, or a
+  press on the title. What scrolls goes under it, and lists run to the foot of the screen; nothing fades. A
+  scrolling part pads itself with `underHeader()` and `aboveFoot()`.
+
+- **The lock screen** (`LockScreen.kt`, Settings → Look → Lock screen): a wallpaper, since an app can't
+  draw a clock there or learn where it is. `LockPlan`'s places were measured: the full view on Jag's Pixel
+  11 Pro with the Weather clock, the view with notifications on Android 16's own. The unlock
+  disc is the record's label. Two designs, each worked out rather than drawn by eye: *Black hole* (`LockHole.kt`
+  traces light round the hole to find where the disc's stripes are seen; `LockSky.kt` holds the real galaxies and
+  stars round M87, from NASA's catalogues, their light bent the same way, running on behind the phone's words) and
+  *Zen garden* (`LockGarden.kt`, one unbroken stroke of a rake over raked sand). `paint` takes a second or more
+  at full size, so never call it on the main thread. Android shows a
+  wallpaper 1.1 times its size (`config_wallpaperMaxScale`), so the picture is drawn that much smaller.
+  Set only when asked (Android lets no app keep the old one), then it follows the look; one the person
+  sets later is never overwritten. The clock's color is theirs to pick in Wallpaper & style.
+- **The live record** (`LiveRecord.kt`, Settings → Look → Lock screen → Live lock screen; the still picture and the preview there are one frame of it): the same two
+  designs as a live wallpaper, with the cover pressed on the whole record and no tonearm (Jag's call). No app
+  may put a live wallpaper on, so the row opens Android's own preview. One clock moves all of it: `Spin`, the
+  record's turning, which goes on at a crawl with no music. The still picture is frame zero of it and
+  looks the same, so Settings says which one is on, and Home offers the live one once.
+  - *`LiveHole`* is two shaders. One bends an unbent sheet of `LockSky` round the hole for every frame while it
+    slides in a small ring and is dragged round by the disc, faster near it, in seven rings that each turn
+    whole (a smooth swirl would wind the sky up); every other ring is on its own sheet, so nothing is cut between two; the other carries a soft change of hue along each stripe (deeper, never white or brown: both looked like metal), by a map of which
+    gas each pixel sees (`LockHole.disc`'s `orbit`), and two thin tapered cuts along each stripe, placed by a second map (`across`), so the turning can be read: the innermost at 1.25 turns to the record's one, the outer ones
+    slower (Kepler). Shaders need API 33 and a hardware
+    canvas; `ScreensTest.onChip` renders them. Below 33 the still picture stands in.
+  - *`LiveGarden`* rakes one pass after another at the speed of the record's edge. `Ways` picks two places on
+    the edge of a grid and finds the way between them, round 3 to 5 stones (laid anew each day) and the curves of
+    the last passes; two in three go round the record. The grid, the rake and the rings round
+    stones and record share one 12 dp pitch: change one alone and slivers show between lanes. The heap before the rake is sand, but in the ridges' color on OLED black, where black sand reads as a hole. Only the pass being raked is drawn; done ones are laid
+    into the picture off the main thread.
+  - *It must cost nothing unseen.* Hidden or in the always-on display (Android reports a live wallpaper
+    hidden there) there is no frame, no timer and no session watched. Seen, it draws 30 frames a second, music or not. To measure
+    it, count `Total frames rendered` in `dumpsys gfxinfo <package>` with only the lock screen up;
+    SurfaceFlinger's `--latency` reads 0 for this layer even while it draws.
+  - *Android does not enlarge a live wallpaper*, so it is painted without the still picture's 1.1 correction.
+  - `Wallpaper.sync` stands aside while it is on the home screen, and `LockScreen.sync` only ever replaces a
+    still picture of ours.
+- **Tonearm is inside it** (`tonearm/`, `TonearmActivity`, `Record.kt`): the phone half of Jag's watch
+  app, with its own icon, name and Recents card. It shows and controls what Plexamp or Audible plays
+  (`Sessions.RECORD_APPS`), puts it on the watch, and takes steps and heart rate back; the watch's
+  steps and calories stand in on Home while Health Connect has none.
+  - *Notification access* is Android's only way to see another app's media session. The person gives
+    it. Every notification type is filtered out in the manifest and no code reads one.
+  - *Its listeners run in `:tonearm`*, so a fault there leaves Home up. They tell Home by small files
+    (`WatchFiles`); the player on Home reads the sessions itself.
+  - *The record on Home has no arm* (Jag's call; Tonearm's page keeps it). Tap plays and pauses, a swipe up or
+    down goes through the favorites and starts the one it is left on, a hold opens them (`Crate.kt`). `:tonearm`
+    writes the last record and the last Audible book to files, so both can be resumed with their apps closed.
+  - *Favorites* (`Favorites.kt`) are albums, artists and playlists in Plexamp, and the current Audible book.
+    Plexamp documents no way to start one from outside, so `Starter` tries several, listens to its session for
+    the right music, and remembers per kind which one worked. Tonearm's page shows what came of each. Proven
+    against a stand-in on the emulator only, until someone has read that page on a phone with Plexamp.
+  - *Search asks Plex, not Plexamp*, which lets no app browse it (`plex/`). The person signs in on Plex's own
+    page (a PIN). Titles are kept on the phone and searched there; covers come from the server. § 7b of
+    check:native holds where the token is kept and where it may go; CONTROLS.md CF-5 says why.
+  - *`AppBridge`* lets the person's own apps reach the watch, both ways behind a signature permission.
+  - *The watch app must be made for this launcher*: the Wear Data Layer only joins apps with the same
+    application id and key. `launcher/watch/build.sh <tonearm project> <out dir>` builds the watch app
+    and face from the Tonearm project (which it only reads) under the staging id and this repo's debug
+    key. A release launcher would need them under `net.jkos.launcher` and the release key.
+  - `play-services-wearable` is the launcher's one Google Play services dependency. It adds no
+    permission; Fragment is pinned beside it only because it drags in a broken 1.1.
+
+Pure rules (blocks, the page's sums, search, sections, the code, day arithmetic) are in `Logic.kt`, held by `LogicTest`.
+
 ## 5 · jkOS Alpha — the native app
 
 One native Android app for the suite: Compose UI, Media3 playback, no WebView, no bundled
@@ -199,7 +314,7 @@ One Kotlin package per app under `net.jkos.app.alpha`:
   right. `native/hud-order-cases.json` holds both to it (`check:native` runs the web's real
   code; the JVM test runs `HudOrder`). `Slices.kt` ports the web's slices (`useHudData.ts`):
   clock, today, month, focus, pinned, alerts. `HudModel` reads the profile once (the
-  arrangement, the shelf, the LazurOS switch), holds a BeigeBoard `Board`, and probes each app's
+  arrangement, the shelf, the AI switch), holds a BeigeBoard `Board`, and probes each app's
   health (`HealthApi`, the URLs `shells.js` derives). It refreshes every minute, the probes every
   30 s, only while Home is up and the app is in front, and keeps the last arrangement per person
   in the sealed prefs so a cold start draws at once. Cards: clock, Today (tick in place, quick
@@ -403,6 +518,29 @@ Compose 1.12 needs compileSdk 37 and that Media3 merges in `ACCESS_NETWORK_STATE
 manifest now removes; the build refuses an APK whose merged manifest asks for anything beyond
 the four permissions and androidx.core's signature-level self permission.
 
+## 5a · KourOS — the listening app
+
+Music and audiobooks, meant to replace Plexamp. Package `net.jkos.kouros.app` (staging:
+`….staging`), so it installs beside the KourOS TWA `net.jkos.kouros`. ⚠️ The package is permanent
+from the first release-signed install: it is the app's identity on the phone and its jkAuth client id.
+
+- **`:kouros` is screens only.** Sign-in, the token, the API, the player and the listening session
+  are `:listen`'s, shared with jkOS Alpha: a fix there reaches both. `check:native` refuses a token,
+  an HTTP client or an API path in `:kouros`. `:listen`'s own `shell.xml` holds empty placeholders;
+  each app's generated one overrides them.
+- **Its look is its own** (`Look.kt`), more a music app than a jkOS page. It is always dark, and a page takes its
+  colour from the cover (`Tint.kt`). From jkOS it keeps the warm near-black, the person's accent
+  (lightened until it reads), Plex Sans and Mono, and Fraunces for the wordmark and the mixes' names.
+- **Three tabs, a back stack each** (`Root.kt`): Home (the mixes, the book in progress, picks for the
+  time of day), Search, Library. The mini player floats over them. The full player drags down to close, and
+  its cover throws sideways to change song. A book is steered by its chapter.
+- **It notes how you listen only with consent.** `Signals` starts off, and only this app turns it on, once the
+  person has answered the notice on Home (CONTROLS.md AC-16).
+- **To run it on an emulator against this PC**, copy `native/android` outside the repo and point the
+  copy's `shell.xml` at `http://10.0.2.2:<port>`, with `Http.kt`'s https check and the network
+  security config loosened **in the copy**. The app in the repo refuses http on purpose, and
+  `check:native` holds that. `scripts/placeholder-music` serves the library.
+
 ## 6 · Building
 
 ```bash
@@ -412,6 +550,7 @@ pnpm android:build -- assembleRelease   # production (signed if the keystore env
 pnpm android:build -- :home:testDebugUnitTest   # OriginPolicy vs origin-cases.json
 pnpm android:build -- :ordeck:testDebugUnitTest # jkOS Alpha's pure core vs the shared case files
 pnpm android:build -- :ordeck:assembleDebug     # → out/jkos-alpha-0.2.0-staging.apk
+pnpm android:build -- :kouros:testDebugUnitTest :kouros:assembleDebug  # the KourOS app
 pnpm android:build -- :ordeck:testDebugUnitTest -Pjkos.screens  # → ordeck/build/screens/*.png
 ```
 
@@ -430,7 +569,7 @@ checksums, or the build refuses the new artifact, which is the point:
 
 ```bash
 cd native/android && ./gradlew --write-verification-metadata sha256 \
-  assembleDebug assembleRelease :home:testDebugUnitTest :ordeck:testDebugUnitTest
+  assembleDebug assembleRelease :home:testDebugUnitTest :ordeck:testDebugUnitTest :kouros:testDebugUnitTest
 # review the diff: every new sha256 is a new thing you are trusting
 ```
 
@@ -457,6 +596,7 @@ or give the dev binary a profile as root. Don't add `--no-sandbox`.
 | `pnpm check:native` | `native/gen-native.mjs --check` + `test/native.mjs` | generated files in sync (and no stale variant dirs, and jkAuth's `native-clients.json`); desktop policy vs origin-cases; webPreferences, permissions, external schemes; main.js applies the policy; fuses; .deb-only; manifests least-privilege; no `addJavascriptInterface`/`proceed()`/file access/mixed content; signing from env; wrapper, dependencies, toolchain and image pinned; staging URLs routed; **jkOS Alpha (§ 7 of the test):** exactly four permissions, Media3's `ACCESS_NETWORK_STATE` removed, the build's merged-manifest allow-list equal to the four, exactly three exported components, the redirect filter's scheme = `${applicationId}`, no WebView, tokens written only Keystore-sealed into `noBackupFilesDir`, every refresh under the Mutex, store-before-use, the state check, no redirect following, the Bearer token only to a derived base or a gated health probe, every `/api/` path declared, the tabs from `aud`, and the shared case files (play contexts, the session, the HUD shelf, the HUD's order through the web's own `loadHudState`, BeigeBoard's bodies, source tints); **native sign-in (§ 8):** staging jkAuth alone sets `JKOS_NATIVE_ENV`, the edge gate forwards `Authorization`, every native app's staging API base is routed, every health probe routed and carrying the token exactly where the edge gates it |
 | `apps/jkauth/test/native.mjs` | `npm test` in jkAuth (gate step 2) | the native sign-in, over real HTTP: dead-end refusals, the login round trip, consent bound to person and request, the scheme in `form-action`, codes single-use / verifier-bound / short-lived / replay-burns, refresh rotation + 409 race + reuse burn, the transport binding both ways (and its triggers), an S256-shaped challenge held by a CHECK, a role the app doesn't admit refused before consent, the Bearer gate, revoke, the audit trail, off when `JKOS_NATIVE_ENV` is unset and no boot on an unknown value |
 | Gradle unit test | `:ordeck:testDebugUnitTest` | PKCE (RFC 7636 vector), redirect parsing, `ListenLedger`, JSON shapes, the shared case files, the HUD's order and slices, the cadence, the shuffle order, a book's chapter steps, `PlayContext.parse` on the play-context vectors, the KourOS Home read from the web widget's fixture |
+| Gradle unit test | `:kouros:testDebugUnitTest` | the colour taken from a cover (dark enough for text over it, whatever the sleeve), the accent's contrast, how a song ended (the web's `noteEnding`), a batch of notes, the mixes read from the web widget's fixture |
 | Token parity | `:ordeck:testDebugUnitTest` (`TokensTest`) | every colour token on both faces equals what Chromium computes from hub.css (`computed-baseline.json`); seen to fail on a changed mix before it was trusted |
 | Font pinning | `pnpm check:native` § 5 | every file under a module's `res/font` is in `fonts.json`, matches its sha256, comes from a pinned google/fonts commit, and ships its OFL licence; seen to fail on an unlisted file and on a changed hash |
 | Screen renders | `:ordeck:testDebugUnitTest -Pjkos.screens` | `ScreensTest`: the real Compose screens drawn on Robolectric (Roborazzi) from sample data, as PNGs to look at: the Home (light, dark, focus, landscape, a 1.5× font scale, an item's sheet), BeigeBoard's, and KourOS's Home (both faces), library, an album, Now Playing (playing, shuffled and buffering, as a remote, stopped on an error), the mini bars, books, a book, the book player, the queue, the playlists and the action sheet. Test-only dependencies (none reaches an APK); Robolectric's Android runtime is resolved and checksum-pinned by Gradle and loaded offline (`robolectric.offline`), never fetched by Robolectric itself. Out of the normal test run unless asked for. Their first run found two app-wide theme bugs (TRAPS.md § Native shells). |
@@ -464,7 +604,7 @@ or give the dev binary a profile as root. Don't add `--no-sandbox`.
 | `pnpm check:audit` | `test/supply-chain.mjs` | **every tracked** `pnpm-lock.yaml`, so the desktop's too, at the `high` floor |
 | Gradle unit test | `:home:testDebugUnitTest` | `OriginPolicy` vs origin-cases (not on the node gate: it needs the JDK) |
 | Gradle verification | `gradle/verification-metadata.xml` | a tampered or unexpected artifact fails the build |
-| Gradle permission check | `:ordeck:check<Variant>Permissions`, which `assemble` depends on | the **merged** manifest, the one the APK carries, asks for exactly `ALLOWED_PERMISSIONS` plus androidx.core's signature-level self permission; `check:native` holds that list equal to the source manifest's |
+| Gradle permission check | `:ordeck:` and `:kouros:check<Variant>Permissions`, which `assemble` depends on | the **merged** manifest, the one the APK carries, asks for exactly `ALLOWED_PERMISSIONS` plus androidx.core's signature-level self permission; `check:native` holds that list equal to the source manifest's |
 
 Each `check:native` assertion was seen to fail on a mutated copy before it was trusted.
 
@@ -474,7 +614,7 @@ Each `check:native` assertion was seen to fail on a mutated copy before it was t
    `any` and `maskable` PNGs and a `theme_color`.
 2. `pnpm native:gen`. A TWA becomes a new flavor automatically. A second `home` shell isn't
    supported (the generator refuses it). A **native** shell (`android: 'native'`, plus a
-   `channel`) needs its own module at `native/android/<start>/` (copy `ordeck/`'s shape), and
+   `channel`) needs its own module at `native/android/<module>/` (`kouros/` is the smaller one to copy), and
    its client lands in jkAuth's `native-clients.json`. Deploying jkAuth is what lets it sign in.
 3. For a TWA: `pnpm android:signing`, which adds its package to `assetlinks.json`. Then
    `node infra/nginx/gen-nginx-weave.mjs` and deploy.

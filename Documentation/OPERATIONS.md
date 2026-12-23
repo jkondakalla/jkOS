@@ -53,7 +53,8 @@ Root `docker-compose.yml` (`include:` each `apps/<svc>/docker-compose.yml`) is p
 | jkos-auth | jkos-internal | 3100 | auth.jkos.net |
 | bb-app | jkos-internal | 3001 | beigeboard.jkos.net |
 | kouros-app | jkos-internal | 3011 | kouros.jkos.net (prod pending DNS); `/kouros/` on staging |
-| lazuros | host | 8080 | internal |
+| lazuros-app | jkos-internal | 3012 | none: `/api/lazuros/` on every origin (peer proxy) |
+| extrudos-app | jkos-internal | 3013 | extrudos.jkos.net (pending DNS); `/extrudos/` on staging |
 | staging-* + jkos-deploy | nginx-staging-proxy | — | staging.jkos.net |
 
 KourOS bind-mounts two libraries read-only and needs `ffmpeg` in its image (the Dockerfile
@@ -62,8 +63,7 @@ installs it): the audiobooks at `/mnt/Luna/Luna/Plex/Audiobooks` (override with
 at `/mnt/Luna/Luna/Plex/Music` by default (override with `MUSIC_PATH`) — the same nested-`Luna/Luna` trap: the host's
 top-level `/mnt/Luna/Plex/Music` is a *different, empty* directory, and Docker auto-creates a
 missing bind source rather than failing, so the wrong path mounts cleanly and the scan finds
-zero files with no error anywhere. LazurOS runs `network_mode: host` to broadcast
-Wake-on-LAN packets; nginx reaches it via `host.docker.internal:8080`.
+zero files with no error anywhere.
 
 ## Deploy (jkos-deploy)
 
@@ -295,6 +295,7 @@ needed: it's debug-signed):
 eval "$(node native/android/toolchain.mjs env ~/Android/jkos)"
 pnpm android:build -- :ordeck:testDebugUnitTest :ordeck:assembleDebug
 adb install native/android/out/jkos-alpha-0.2.0-staging.apk
+adb install native/android/out/kouros-app-0.2.0-staging.apk    # the KourOS app, once :kouros is built
 ```
 
 **To look at the screens without a phone**, render them: the real Compose code, drawn on Robolectric
@@ -528,8 +529,7 @@ exists.
     card dims. END FOCUS clears it, here and on the web.
   - Pin a task in BeigeBoard: it's on the Pinned card. Tap it: its sheet. The Week card lists
     this week, Monday first, today marked; tap an entry: its sheet.
-  - Systems: a row per app with its time. LazurOS isn't deployed on staging, so it reads down,
-    the top strip says 3 of 4, and Alerts lists LAZUROS DOWN. A task whose time has passed
+  - Systems: a row per app with its time. A task whose time has passed
     shows as overdue; the one happening now as happening now.
   - Background the app for a few minutes: staging's access log shows no `/health/` requests
     from it until it's in front again.
@@ -614,13 +614,11 @@ done
 mkdir -p /mnt/Luna/Backends/Production/nginx-logs
 ```
 
-The five core services above are the from-zero baseline. **Additional apps** (LazurOS,
-KourOS) get their `<id>-data` dir created on first deploy — `lib-deploy.sh` self-heals
+The five core services above are the from-zero baseline. **Additional apps** (KourOS)
+get their `<id>-data` dir created on first deploy — `lib-deploy.sh` self-heals
 a missing per-app data dir and `.env`. KourOS's compose files bind both libraries and set
 `MUSIC_DIR`/`AUDIOBOOKS_DIR` by default (see § Compose / ports above for
-the nested-`Luna/Luna` trap); LazurOS needs a mounted `deployment.json` before it can serve
-(copy `deployment.example.json` or `deployment.jag.json` and point
-`LAZUROS_DEPLOYMENT_CONFIG` at it — see [LAZUROS_STARTUP.md](LAZUROS_STARTUP.md)).
+the nested-`Luna/Luna` trap).
 
 **RS256 keypair** — generate once. Private key goes in jkAuth only.
 
@@ -650,10 +648,9 @@ Copy `.env.example` → `.env` in each app. Key required vars:
 | Service | File | Key vars |
 |---------|------|----------|
 | jkAuth | `apps/jkauth/.env` | `JKOS_AUTH_PRIVATE_KEY`, `JKOS_AUTH_PUBLIC_KEY`, `COOKIE_DOMAIN`, `AUTH_ORIGIN`, `PORTAL_URL`, `ADMIN_SEED_EMAIL/PASSWORD`, `GUEST_PASSWORD` (now an actually-verified credential), `JKOS_2FA_ENC_KEY` (required before anyone can enrol TOTP) |
-| BeigeBoard | `apps/beigeboard/.env` | `JKOS_AUTH_PUBLIC_KEY`, `GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI`, `CALENDAR_ENC_KEY` (no AI keys — BB does not call a model; LazurOS writes INTO it) |
+| BeigeBoard | `apps/beigeboard/.env` | `JKOS_AUTH_PUBLIC_KEY`, `GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI`, `CALENDAR_ENC_KEY` (no AI keys — BB does not call a model) |
 | ORDECK | `apps/ordeck/.env` | build-time `VITE_JKOS_AUTH_URL` (prod default baked in) |
 | KourOS | `apps/kouros/.env` | `JKOS_AUTH_PUBLIC_KEY`; compose sets `MUSIC_DIR`/`AUDIOBOOKS_DIR` (`/music`, `/audiobooks` in-container), `VECTOR_DB_PATH`/`MESH_DB_PATH` (the `/analysis` mount), and the `KOUROS_BOOKS_AUTO_ENRICH`/`KOUROS_BOOKS_AUTO_COMPAT` toggles |
-| LazurOS | `apps/lazuros/.env` | `JKOS_AUTH_PUBLIC_KEY`, `LAZUROS_INTERNAL_TOKEN`, `LAZUROS_DEPLOYMENT_CONFIG` (the mounted `deployment.json`), `JKOS_SERVICE_CLIENT_ID/SECRET` for delegated write-back. **Not a stack service** — host-network compose project of its own; see [LAZUROS_STARTUP.md](LAZUROS_STARTUP.md) |
 
 Staging reads the same `.env` files; staging-specific overrides come from
 `docker-compose.staging.yml`. Copy to the staging checkout after filling in prod values:
@@ -732,7 +729,6 @@ reference.
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | beigeboard only | Calendar sync only. jkAuth has no Google surface. |
 | `JKOS_2FA_ENC_KEY` | `apps/jkauth/.env` | Envelope key sealing TOTP secrets at rest (AES-256-GCM). Generate: `openssl rand -hex 32`. **Unset → TOTP enrolment is refused** rather than writing a readable secret; existing plaintext secrets still verify and are sealed at the first boot that has the key. Losing it makes every enrolled authenticator invalid — treat it like the signing key. |
 | `SESSION_TTL_MS` / `SESSION_ABSOLUTE_TTL_MS` / `SESSION_TOMBSTONE_MS` | `apps/jkauth/.env` | Optional. Idle window for an unremembered login (24 h), the absolute cap no activity extends (90 d), and how long revoked-session evidence is kept (30 d). |
-| `LAZUROS_INTERNAL_TOKEN` | lazuros + each compute-node worker | Bearer for the State node's `/internal` worker API (LAN-only, not edge-exposed). **Not** shared with BeigeBoard — BB holds no LazurOS keys. |
 | `CALENDAR_ENC_KEY` | `apps/beigeboard/.env` | 64 hex chars → AES-256-GCM encryption of calendar OAuth tokens at rest. Generate: `openssl rand -hex 32`. |
 | `JKOS_SERVICE_CLIENTS` | `apps/jkauth/.env` | `"id:secret:scopeA\|scopeB,..."` — enables `POST /auth/token` (client-credentials). Unset → endpoint disabled. |
 

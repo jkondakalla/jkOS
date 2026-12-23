@@ -12,8 +12,8 @@ the suite:
 | **BeigeBoard** | Tasks, goals, calendars — the primary data app surfaced on the HUD |
 | **Weave** | The integration fabric connecting all apps, read and write |
 | **jkDeploy** | The deploy controller — staging→production in one button |
-| **LazurOS** | AI gateway — an async job queue routing inference to a tier of compute nodes; powers BeigeBoard's task-parse / goal-breakdown. Registered in the app directory; not yet routed on any deployed edge |
 | **KourOS** | Multi-user music AND audiobook library — own scanners and catalogs, one `@jkos/player` for both (gapless/crossfade for music; chapters, speed, sleep, bookmarks, offline and per-user resume for books), playlists, ratings, and one listening session across all your devices. On staging at `/kouros/` |
+| **LazurOS** | The AI: ask questions, turn text into tasks, plan a goal, draft a card. The model runs on your own PC, which sleeps until it is needed |
 
 Everything goes through jkAuth SSO. The portal is driven by Weave discovery — adding a
 new app means one registry row, not portal code changes.
@@ -57,7 +57,19 @@ Layout is saved per user in jkAuth preferences — your HUD follows you across d
 | **Focus on one task** | In BeigeBoard → task detail → **focus**. The **Focus** widget shows it; **END FOCUS** clears it. |
 | **Connect a calendar** | BeigeBoard → connect **Google**, **Outlook**, or **iCloud**. Events appear on the HUD calendar. |
 | **Import tasks / goals via JSON** | `POST /api/import` on BeigeBoard (also reachable at `/api/beigeboard/import` from any other origin, via the Weave peer proxy). Add `?dryRun=1` to validate without writing. Body: `{ "items": [ … ] }` — nested or flat, with inferred `kind`, forgiving date formats, and validate-then-write semantics. |
-| **AI task breakdown** | If LazurOS is enabled, BeigeBoard can parse free-text into tasks and break goals into milestones. |
+
+### The assistant (LazurOS)
+
+Not deployed yet ([TODO.md](TODO.md) §5). Four cards on the HUD's shelf. The first answer after a
+quiet spell is slow, because the PC has to wake.
+
+| Action | How |
+|--------|-----|
+| **Ask or tell** | **Assistant** card: "what's due this week?", "add call the dentist Friday 3pm". It asks before it changes anything. |
+| **Turn text into tasks** | **Tasks from text** card: paste an email or notes, then add what it found. |
+| **Plan a goal** | **Plan a goal** card: a goal becomes milestones and tasks, added to BeigeBoard when you say so. |
+| **Make a card** | Widget Workshop → **JSON** → describe it for a draft, or **Copy for Claude** and paste back what Claude writes. |
+| **Turn it all off** | Your profile's AI switch hides every AI card. |
 
 ### Audiobooks (in KourOS)
 
@@ -125,7 +137,6 @@ Documentation is a map, not the territory — where a doc and the code disagree,
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the systems fit together — shape, runtime topology, the Weave fabric, each app, the data layer, the gate. |
 | [OPERATIONS.md](OPERATIONS.md) | Running and deploying it — dev commands, Docker, the deploy controller, nginx, cold start from zero, TrueNAS paths, secrets, the Android and desktop apps. |
 | [CONTROLS.md](CONTROLS.md) | **The controls matrix** — every access, session, audit and change control, the code that enforces it, the test that proves it and the record it leaves; plus the known gaps. Held to the code by `check:docs`. |
-| [LAZUROS_STARTUP.md](LAZUROS_STARTUP.md) | Bringing LazurOS up on real hardware, phase by phase. ⚠️ **Read before any LazurOS deploy** — it isn't in the staging stack and two bind mounts fail silently if you skip the pre-flight. |
 | [The design handoff](https://claude.ai/code/artifact/5e53f12f-cf7d-4e22-b066-4087b47a3e80) | **Published, not in the repo.** The design system and 17 hero shots of the running suite. The 2× originals are generated into `Documentation/Images/`, which is gitignored (they're screenshots of your own data). |
 
 ### For agents — `agents/`
@@ -140,7 +151,7 @@ Engineering references, written for whoever is changing the code. Agents also ge
 | [agents/WEAVE.md](agents/WEAVE.md) | The integration contract — what an app must implement, the rulings, the checklist for a new app. |
 | [agents/WIDGETS.md](agents/WIDGETS.md) | An app's cards on ORDECK's HUD — the file, sources, bindings, patterns, commands, and what checks them. |
 | [agents/DESIGN.md](agents/DESIGN.md) | The design system — tokens, the accent chain, class catalog, per-app constraints. |
-| [agents/ALGORITHMS.md](agents/ALGORITHMS.md) | The music vector space and LazurOS design record — measurements, gates, traps. |
+| [agents/ALGORITHMS.md](agents/ALGORITHMS.md) | The music vector space design record — measurements, gates, traps. |
 | [agents/NATIVE.md](agents/NATIVE.md) | The native shells — the Android apps (jkOS, KourOS, jkOS Home) and the Linux desktop apps: what derives from what, the trust model, the launcher's bridge, building, what holds it. |
 | [agents/ROUTINES.md](agents/ROUTINES.md) | BeigeBoard's routine primitive — the document, progression, cadence, the AI-authoring contract. |
 | [agents/ROUTINE_PROMPT.md](agents/ROUTINE_PROMPT.md) | **Generated** — the routine-authoring prompt to hand any assistant. Regenerate with `apps/beigeboard/backend/scripts/print-prompt.mjs`; never edit by hand. |

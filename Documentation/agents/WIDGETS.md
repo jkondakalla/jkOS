@@ -16,7 +16,7 @@ the kinds only it can draw (the manifest's molecules, `HostKind`). A host kind m
 
 | Host | Implemented in | Declared in | What it adds |
 |---|---|---|---|
-| ORDECK | `apps/ordeck/src/hud/host.tsx` | `hud/slices.ts` (`HUD_SLICES`, `HUD_ACTIONS`) | the HUD's slices, four molecules (calendar, weather, focus, week), `focus.clear`; no routes |
+| ORDECK | `apps/ordeck/src/hud/host.tsx` | `hud/slices.ts` (`HUD_SLICES`, `HUD_ACTIONS`) | the HUD's slices, five molecules (calendar, weather, focus, week, assistant), `focus.clear`; no routes |
 | KourOS | `apps/kouros/src/widgets/host.tsx` (its molecules in `kinds.tsx`) | `src/widgets/declaration.ts` (`KOUROS_SLICES`, `KOUROS_ACTIONS`, `KOUROS_LEGACY_ROUTES`) | the `player` and `playhead` slices, the player engine's actions (play, the transport, seek and skip, chapters, rate, sleep, bookmarks, playing from a place in the vibe space, the device picker, the action sheet…), the `pulsarmap` and `vibespace` molecules, and a router: its pages are widget files |
 
 Both declarations are data the tools read (`scripts/widget/catalog.mjs` `hostDeclarations()`),
@@ -44,6 +44,18 @@ you did not pass (`--params id=3`), a capability an `ask` cannot drive. Its form
 pnpm widget new <app> <id> --dataset <name> [--from <field>] [--pattern P] [--params k=v,…]
 pnpm widget new <app> <id> --ask <capability>
 ```
+
+**Someone else can write the file.** The brief holds everything a model needs: the vocabulary, the
+live declarations, worked examples and the rules (`packages/widgets/src/brief.js`, built from the
+manifest so it can't go stale):
+
+```
+pnpm widget brief ["what the card should do"]  print the brief, to paste into Claude
+pnpm widget skill [--out DIR]                  the same brief as an installable Claude skill (.zip)
+```
+
+In ORDECK the Workshop's JSON tab has it as **Copy for Claude**. A reply pasted back is checked by
+the same two tiers, with each fix named. Its **Describe a card** box has LazurOS draft one instead.
 
 Pages and the review page have their own forms:
 
@@ -106,7 +118,7 @@ may see the data is the dataset's business (its `scopes`); the card shows what i
 return for whoever is signed in.
 
 **The frame is the house chrome.** `eyebrow` names what the card *is* (`PINNED`, `JOBS`);
-`source` says where it comes from (`BEIGEBOARD`, `LAZUROS`) or carries a live summary;
+`source` says where it comes from (`BEIGEBOARD`, `KOUROS`) or carries a live summary;
 `href` makes the card a link back to its app. The frame draws loading, offline,
 signed-out and forbidden itself, from the sources' states — never draw those in the body.
 `empty` is what it says when every source answered nothing: a sentence, sentence case.
@@ -212,6 +224,9 @@ engine, so a `set`, `do` or `go` from a molecule is checked and runs as one from
 loaded. The rest of the vocabulary (primitives, layout, the molecules, form controls) and
 every prop's type: `pnpm widget vocab [kind]`, or the Workshop's Guide tab.
 
+A molecule that depends on an app names it in the manifest's `apps` (`assistant` needs
+`lazuros`), so the card hides with that app and with the AI switch, as if it bound its data.
+
 **Commands.** `form` (with `input`/`select`/`toggle` inside), `button` and `ask` run a
 capability the app declares: `cmd: { app, capability, body? }`, `body` mapping its fields
 to bindings (a form's inputs fill the fields they name). The second tier checks that every
@@ -274,7 +289,7 @@ A part has no `sizing` (it is not placed on the HUD): ORDECK compiles every file
 admits only files with a footprint. The second tier checks a `use` against the part:
 it exists, is handed only inputs it declares, gets every required one, a literal fits its
 type, and the parts never come back round (a cycle; a diamond is fine). What a part
-reaches counts for its card: `appsOf` follows `use`, so a LazurOS part makes its card
+reaches counts for its card: `appsOf` follows `use`, so an AI app's part makes its card
 AI-backed, and a card re-renders when a slice its part binds changes. A use of a widget
 its host lacks draws a not-here tile; the renderer stops at `MAX_USE_DEPTH`. A
 published widget neither uses a part nor declares inputs.
@@ -312,7 +327,7 @@ ORDECK's shelf admits only cards ORDECK can draw (`ORDECK_HOST`), the gate requi
 file to have a home among the declared hosts (`scripts/widget/catalog.mjs` `hosts()`),
 and `pnpm widget check` prints where each one can live.
 
-**AI.** A widget that reaches an app declared `ai` (LazurOS) is AI-backed: the suite's kill
+**AI.** A widget that reaches an app declared `ai` is AI-backed: the suite's kill
 switch hides it from the shelf and turns a placed one into an "AI is off" tile. That is
 derived from what it binds — its sources, its commands and every event's `run` — not
 declared; there is nothing to set.

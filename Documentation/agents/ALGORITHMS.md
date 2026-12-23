@@ -1,14 +1,12 @@
-# jkOS — Algorithms: LazurOS and the music vector space
+# jkOS — Algorithms: the music vector space
 
-> The work breakdown for the suite's two algorithmic projects. **If you are a fresh
-> agent picking up either one, read this file first**, then the runbook it points at.
+> The work breakdown for the suite's algorithmic work. **If you are a fresh
+> agent picking it up, read this file first**, then the runbook it points at.
 > When this disagrees with the code, the code wins — update this.
 
 Related: **ToDo §8 (retired) is the music backlog** — the M1→M4 chunks, and the active section
-as of 2026-08-18 · ToDo §1 (retired) is the LazurOS backlog ·
-[LAZUROS_STARTUP.md](../LAZUROS_STARTUP.md) is the bring-up runbook, verified against source ·
-[ROUTINES.md](ROUTINES.md) is the routine primitive the variance feature reads ·
-[ARCHITECTURE.md § LazurOS](../ARCHITECTURE.md#lazuros-the-ai-gateway) is the design record.
+as of 2026-08-18 ·
+[ROUTINES.md](ROUTINES.md) is the routine primitive the variance instrumentation feeds.
 
 This file carries **what to do**. It deliberately does not restate the runbook, the routine
 document format, or the provider contract — each has a home already, and a second copy is a
@@ -16,40 +14,20 @@ second thing to keep true.
 
 ---
 
-## 1. The two projects, and why music is first
-
-**LazurOS** is an AI orchestration control plane: it decides where a request runs, what it
-cost, whether the output was good, and whether a human signs off before anything is written
-to a system of record. Its one application surface is **BeigeBoard routine-variance
-analysis** — the suite's only reconciliation surface that earns its place, because a routine
-holds *declared intent* as progression rules and its occurrences hold *actual behaviour*, and
-those two independently generated records diverge invisibly from either side alone.
+## 1. The music project
 
 **The music project** turns the FLAC library into a vector space: mel spectrograms →
 pretrained embeddings → similarity search, a shuffle that walks the space instead of
-permuting it, and visualisation.
+permuting it, and visualisation. It is standalone: no auth, no deployment, no queue.
 
-**The dependency runs one way.** Music can be built standalone and ported onto LazurOS later.
-LazurOS cannot be built standalone and ported onto music. So music is independent; LazurOS
-optionally consumes it.
-
-Two overlaps make music-first genuinely useful rather than merely easier:
-
-- **It proves the vector path in isolation.** Embedding extraction, storage, and
-  nearest-neighbour query with no auth, tiers, queue, or audit code wrapped around them. When
-  similarity misbehaves the cause is unambiguous. That is the entire point of the **M4 gate**.
-- **Sub-task library deduplication needs the same machinery.** Embed, cluster, propose
-  merges. Proven on music first, **L3.6 becomes a port rather than a build.**
-
-The reverse benefit is real but weaker — LazurOS would give the music backfill a batch tier
-and an audit trail, and neither is required.
+**It proves the vector path in isolation.** Embedding extraction, storage, and
+nearest-neighbour query with nothing wrapped around them. When similarity misbehaves the
+cause is unambiguous. That is the entire point of the **M4 gate**.
 
 ### Prerequisite state, as of 2026-08-18
 
-| Project | Unmet prerequisites |
-|---|---|
-| **Music** | Effectively none. Python, an audio library, a pretrained encoder, and the FLAC library that already exists. Runs as a script on the workstation today. No auth, no deployment, no queue, no other service up. |
-| **LazurOS** | A long list, none of it started. `prompts.json` / `models.json` unauthored · Ollama unconfirmed on the Polaris GPU under Vulkan · Emily MAC + IP unrecorded · WoL unconfigured · jkAuth service-client unenrolled · runtime `deployment.json` not created. Then the new work on top. **Code-complete is not running, and nothing is running.** |
+Effectively none. Python, an audio library, a pretrained encoder, and the FLAC library that
+already exists. Runs as a script on the workstation today.
 
 ---
 
@@ -63,9 +41,6 @@ to step 0.** See §3 for why.
 | **0** | BeigeBoard variance instrumentation (§3) | ✅ **BUILT + DEPLOYED 2026-08-18** — migration 13 verified applied on the live staging DB (ledger id 13, both columns, both triggers). Outstanding: one real completion to fire the trigger — the DB has **zero** completed items, so the 0→1 edge has not yet occurred. ToDo §8.0 (retired) |
 | **M1–M4** | Music through the similarity gate (§4) — **chunked as ToDo §8.1–8.7 (retired)**. §8.1–§8.5 built 2026-08-18 (`music/`, 243 tests green; M2's picture gate, §8.4's sanity gate and §8.5's 8/8 verification all passed) | the ten nearest tracks to something you know well are *right* |
 | **V** | Completion-volume check (§5) | a number, read off the live DB |
-| **L1** | LazurOS minimal bring-up (§6) | a capability round-trips through the staging console |
-| **L2** | Prompt versioning · audit schema · eval harness (§7) | one capability has a reproducible score |
-| **L3** | The variance feature (§8) | a proposal accepted from a visible diff |
 | **M5–M7** | Walking shuffle · library map · surface (§9) | — |
 
 **Steps 0 and M1–M4 are independent of everything else and of each other.** Step 0 is a day
@@ -82,30 +57,14 @@ way; M1–M4 is the long pole.
 > multi-megabyte WAL holds recent writes, and querying the bare `.db` shows a stale snapshot.
 
 The useful property of this order: **a finished, demonstrable project exists at the end of
-M4**, with none of the deployment surface involved. One complete project beats two
-half-deployed ones.
-
-### What is out of scope, named deliberately
-
-Scope discipline is the point, so these are recorded rather than left to be re-proposed:
-
-- **Pooling idle consumer devices for batch inference.** Two executors demonstrate routing
-  and fallback completely. Six demonstrate nothing further.
-- **Phone and USB-tethered executors.** A separate engineering problem, no bearing on
-  accountability.
-- **A generalised exception-handling engine across suite domains.** Six candidate surfaces
-  were tested against the bar (independently maintained records · meaningful volume ·
-  asymmetric cost of error); one met it. Building an abstraction over one instance is
-  speculation.
-- **Reconciliation as a suite-wide pattern.** Generation and extraction capabilities have no
-  second record to disagree with. They get routing, cost accounting, and audit rows.
-- **STT, TTS, and the web-search sidecar** — see §6, they gate nothing on this path.
+M4**, with none of the deployment surface involved.
 
 ---
 
 ## 3. Step 0 — BeigeBoard variance instrumentation
 
-> **Do this first.** It unblocks nothing, and it loses value every day it is not deployed.
+> **Done first** (on staging since 2026-08-18): it unblocked nothing, and lost value every day it
+> was not deployed.
 
 ### Why it is step 0 and not step 2
 
@@ -193,7 +152,7 @@ silently breaks the weave delta cursor. Use the same format so the two columns s
 
 ### What was actually built (2026-08-18)
 
-Written, gate green, **not deployed**. Six files, all additive:
+Six files, all additive (on staging since 2026-08-18):
 
 | File | Change |
 |---|---|
@@ -216,7 +175,7 @@ Two things the plan above did not anticipate, both found in the code:
   [`routines.js`](../../apps/beigeboard/backend/src/routines.js) is read by the **reconcile
   passes only**, and they do not touch these columns. The **analytics** one — in
   [`routes/routines.js`](../../apps/beigeboard/backend/src/routes/routines.js), which is what
-  `metricOf` and `seriesFor` are handed and therefore what §8 will build on — is `SELECT *`
+  `metricOf` and `seriesFor` are handed and therefore what any variance analysis will build on — is `SELECT *`
   and picks the new columns up for free. Neither was changed. The trap is still real for any
   column the *engine* must read; it is not real for the analysis.
 
@@ -233,7 +192,7 @@ class of bug that gate exists for).
 **Any analysis.** No queries, no rates, no UI. Step 0 starts the clock and stops. Building the
 analysis against three weeks of data would produce a feature that correctly reports nothing
 (§5), and the temptation to lower the observation floor to make it say something is exactly
-the failure mode §8.2 exists to prevent.
+the failure mode a minimum-observations gate exists to prevent.
 
 ---
 
@@ -445,9 +404,9 @@ Four decisions worth fixing now because they are expensive to change later:
 
 | Decision | Why |
 |---|---|
-| **Stdlib `sqlite3`**, table named **`local_vectors`** | `deployment.jag.json`'s `embedding` slot already declares `"table": "local_vectors"`. Matching the *name and shape* makes **L3.6 a lift, not a rewrite** — and costs nothing, because `sqlite-vec` itself is a dependency the budget does not take and (per the row below) buys no speed here. Float32 BLOBs, shaped for it. The descriptor baseline lives in a separate `descriptors` table so the port target stays pristine. |
+| **Stdlib `sqlite3`**, table named **`local_vectors`** | A fixed *name and shape* a later AI app can reuse — and costs nothing, because `sqlite-vec` itself is a dependency the budget does not take and (per the row below) buys no speed here. Float32 BLOBs, shaped for it. The descriptor baseline lives in a separate `descriptors` table so the port target stays pristine. |
 | Index rows keyed on **absolute path** | Matches `tracks.path` (UNIQUE) in KourOS, so M5's join costs nothing. |
-| Query with brute-force cosine in numpy | ⚠️ The "384-d ≈ 23 MB, fits in L3" figure was derived from `bge-small-en-v1.5` — the **text** model in LazurOS's embedding slot, not an audio encoder. **Settled 2026-08-18: the chosen encoder is 512-d, so the matrix is 15,326 × 512 float32 = 31 MB.** Brute force wins comfortably; reaching for an ANN index is optimising a problem you do not have. The L3 claim does not survive, but it never needed to. |
+| Query with brute-force cosine in numpy | ⚠️ The "384-d ≈ 23 MB, fits in L3" figure was derived from `bge-small-en-v1.5` — a **text** model, not an audio encoder. **Settled 2026-08-18: the chosen encoder is 512-d, so the matrix is 15,326 × 512 float32 = 31 MB.** Brute force wins comfortably; reaching for an ANN index is optimising a problem you do not have. The L3 claim does not survive, but it never needed to. |
 | Resumable by construction | State lives in the index, not in memory. A run that dies at track 9,000 restarts at 9,000. |
 
 #### M3b — the backfill run (ToDo §8.6, `music/backfill.py`, 2026-08-18)
@@ -496,8 +455,7 @@ length, the overlap, the cap, the pooling rule, the model. Two vectors of one tr
 names, but still two recipes in one space and exactly the kind of difference nobody remembers a
 year later. So `index.assert_recipe` stamps `encoder.recipe()` per table and refuses to *add*
 under a different one, with the same escape hatch as the config alarm — clear the table, re-run.
-It lives in `meta` rather than as a column because `local_vectors` is the shape LazurOS already
-declares, and the port target stays pristine.
+It lives in `meta` rather than as a column because `local_vectors` is a fixed shape, and the port target stays pristine.
 
 **Not taken, so it is not re-derived:** decoding only the seconds the 12 windows need, via
 ffmpeg `-ss`/`-t`. It would be 12 subprocess spawns and 12 network seeks per track against ONE
@@ -523,8 +481,7 @@ everything downstream is decoration built on a broken foundation. **Do not proce
 step on faith.** Compare against the classical baseline: if the descriptors do better than the
 embeddings, something in the embedding path is wrong, because they should not.
 
-Steps M1–M4 are the standalone deliverable and the point at which LazurOS work can begin in
-parallel.
+Steps M1–M4 are the standalone deliverable.
 
 #### What the gate actually read (2026-08-19, `music/query.py`)
 
@@ -596,8 +553,8 @@ model training, and that is the correct choice at this library size.
 
 ## 5. Step V — the completion-volume check
 
-The variance feature is gated on accumulated history, not on code. **Go look at the number
-before scheduling §8.**
+Any variance feature is gated on accumulated history, not on code. **Go look at the number
+before scheduling one.**
 
 The local dev DB (`apps/beigeboard/backend/beigeBoard.db`) is empty — 0 routines,
 0 occurrences — so it answers nothing. The real number is on the host, under
@@ -634,226 +591,12 @@ answer today is not "thin", it is "none", and `completed_at` is NULL everywhere 
 trigger has had no edge to fire on rather than because the migration is missing.
 
 This is exactly the expected reading on day zero and it is the reason step 0 went first: the
-span that can be analysed starts now. Re-read this number before scheduling §8, not before
-scheduling L1 or L2, which are unaffected.
+span that can be analysed starts now. Re-read this number before scheduling any variance analysis.
 
 **The decision rule.** With only a few weeks of completions across a handful of routines, the
-minimum-observations gate (§8.2) will correctly suppress nearly every finding and the feature
-will report nothing. If the volume is thin, §8 is **deferred, not descoped** — step 0's
-logging keeps running and the analysis gets built when there is something to analyse. L1 and
-L2 are unaffected and proceed regardless.
-
----
-
-## 6. Step L1 — LazurOS minimal bring-up
-
-**Do not re-derive this.** [LAZUROS_STARTUP.md](../LAZUROS_STARTUP.md) is verified against source
-— every field name, port, env var, path, and command was read from the actual files — and it
-is the runbook. This section is a **trim and an ordering**, not a replacement.
-
-### Cut from the critical path
-
-Whisper (`:8000`), Piper (`:5000`), and the DDGS sidecar (`:8001`) are **assistant features**.
-The variance feature, the eval harness, the audit work, and tool calling need none of them.
-LazurOS bring-up is Ollama plus the State node plus jkAuth enrolment — not seven services.
-
-Recorded here so they are not re-added to the blocker list: they remain in
-ToDo §1b (retired) as real work, they are simply not on this path.
-
-> ⚠️ Tier 1 in the committed config *is* the web-search tier, so cutting the sidecar means
-> tier 1 has no fulfiller. That is fine for this path — every capability the eval and variance
-> work exercises targets `highest` or `lowest`, and `query` escalating into an unconfigured
-> tier 1 is a bring-up-time observation, not a runtime surprise. Note it when it happens.
-
-### Keep — in this order
-
-1. **`prompts.json` + `models.json` authored** (per worker node). The top unblocker: no worker
-   starts without them. ⚠️ **Placeholders are not free** — they must match the capability's
-   declared body fields in [`backend/docs.js`](../../apps/lazuros/backend/docs.js) exactly:
-   `parse-task`→`{text}` · `breakdown-goal`→`{goal_text}` · `parse-document`→`{content}` ·
-   `widget-generate`→`{description}` · `query`→`{text}`. `worker.py` renders
-   `template.format(**payload)`, so a wrong name is a `KeyError` at render time and the job
-   goes `FAILED`.
-2. **Ollama on the Polaris GPU via Vulkan, not ROCm** (`/dev/dri` passed through). `ollama ps`
-   must show the GPU. **If it shows CPU, tier 0 is fake.**
-3. **`ollama pull bge-small-en-v1.5`** — the embedding slot's `baseUrl` is Ollama's own port
-   and `createLocalEmbeddingProvider` POSTs to `/api/embeddings`. There is no separate
-   embedding server to run.
-4. **Emily MAC + static IP** into the three `TODO_EMILY_*` placeholders in
-   `deployment.jag.json`, then `cp` to `deployment.json`. `computeBackend.js:34` hard-throws on
-   a malformed MAC and a test asserts exactly that.
-5. **jkAuth enrolment** — `JKOS_SERVICE_CLIENTS=lazuros:<secret>:beigeboard:write` **and**
-   `JKOS_DELEGATION_CLIENTS=lazuros`. Both are required: delegation supplies only the *who*,
-   and the client must separately hold the scope. Unset ⇒ **write-back silently cannot run.**
-
-### The trap that costs an hour
-
-**LazurOS is not a service in the staging stack.** It runs `network_mode: host` to broadcast
-raw WoL packets, so there is exactly one State node per host and it owns port 8080; both edges
-proxy to it. Consequently:
-
-- `docker compose -f docker-compose.staging.yml up -d --build` **does not start it.**
-- The `/deploy` console's **Deploy Staging** button does not either.
-- Drive its own compose project directly during bring-up.
-- ⚠️ **`deployment.json` must exist as a FILE before `up`** — otherwise Docker creates a
-  *directory* with that name and the node dies reading it.
-
-### Gate
-
-Submit a capability from `https://staging.jkos.net/LazurOS` (admin-gated; the form is derived
-from `/api/lazuros/capabilities`, so it always matches what the node actually serves) and watch
-the job walk `PENDING → PENDING_WAKEUP → IN_PROGRESS → DONE`. It speaks the same public HTTP
-contract any peer would, so a green run there is evidence about the real path.
-
----
-
-## 7. Step L2 — prompt versioning, audit schema, eval harness
-
-### 7.1 Prompt versioning — first, not last
-
-`prompts.json` gains a version per capability, and the worker returns it with the result.
-
-**This lands before the harness, not after.** Without versioning the eval numbers are not
-reproducible across prompt changes, which makes them worthless — you cannot say whether a
-score moved because the model changed, the prompt changed, or the fixtures did.
-
-### 7.2 The audit schema
-
-The `jobs` table today is `id, user_id, capability, tier_id, status, payload, step_data,
-result, error, created_at, updated_at` ([`db.js`](../../apps/lazuros/backend/db.js)). **Every
-audit field is absent** — this is a build, not a read path over existing rows.
-
-New migration adding: `prompt_version`, `model`, `node`, `tokens_in`, `tokens_out`,
-`cost_usd`, `latency_ms`.
-
-- **The write point is `setJobResult`** in [`lib/queue.js`](../../apps/lazuros/backend/lib/queue.js)
-  — one function. Every mutation there already bumps `updated_at`, and **that bump *is* the
-  weave invalidation signal** (there is no imperative `invalidate()`), so the new columns ride
-  the existing polled-resource contract for free.
-- **Declare the new columns as filters on the `jobs` dataset** in
-  [`docs.js`](../../apps/lazuros/backend/docs.js). The read path is then a peer-visible contract
-  that the prober checks, not a bespoke query that drifts.
-- ⚠️ `db.js` currently creates the schema with a bare `CREATE TABLE IF NOT EXISTS` on require
-  — there is no migration ledger like BeigeBoard's. Adding one is part of this step; do not
-  extend the `CREATE TABLE` in place, because a deployed node already has the old table and
-  `IF NOT EXISTS` will silently skip the new columns.
-
-### 7.3 The audit read path
-
-Given any committed record, reconstruct the full chain **in one query**: requesting user,
-capability, prompt version, model, executing node, tokens, cost, latency, outcome, the
-evidence retrieved, the confidence returned, the threshold in force *at the time*, and the
-approver.
-
-Most systems write audit rows and never query them, which is why theirs do not answer
-anything. This one is built to answer an evidence request, and the read path is the
-deliverable — not the columns.
-
-### 7.4 The eval harness
-
-A labelled fixture set per capability, scored on **extraction accuracy, schema validity,
-latency, and cost**. Prompt version is recorded on every job (7.1), so results are comparable
-across changes.
-
-Follow the house pattern rather than inventing one — the `new-tester` skill covers the
-boot-real-server smoke and the transpile-pure-logic unit test, and the checklist for chaining
-into `pnpm test:contracts`. A harness that lives beside the gate instead of in it stops being
-run.
-
-### 7.5 The first real workload
-
-Run the **music embedding backfill** through the audit path. It is a genuine batch with real
-token, cost, and latency numbers across thousands of units — which is what 7.3 needs to be
-exercised against, and what a synthetic fixture set cannot provide.
-
----
-
-## 8. Step L3 — the variance feature
-
-BeigeBoard's routine engine holds declared intent as per-step progression rules. Completion
-records hold actual behaviour. Those are two independently generated records of the same
-thing, and their divergence is invisible from either side alone. That is what makes this the
-one reconciliation surface in the suite that earns its place.
-
-**Gated on §5.** If the volume is thin, this is deferred.
-
-### 8.1 Deterministic statistics, in SQL
-
-Completion rate per step and per position, skip clustering, ordering violations, drift in
-start time — all computed in SQL over the step-0 columns.
-
-> ⚠️ **An LLM never touches this layer.** Given raw completion logs it will produce rates that
-> are plausible and wrong, and a wrong rate is worse than no rate because it is actionable.
-
-### 8.2 The minimum-observations gate
-
-Findings below a statistical floor are **suppressed**, not shown with a caveat. Four skips out
-of five runs is noise. Confidence is part of the materiality function alongside blast radius —
-a low-confidence finding about a high-blast-radius change is not more publishable than a
-low-confidence finding about a trivial one.
-
-### 8.3 Proposals
-
-The LLM's job is exactly one thing: **propose a revised bundle.** Reorder a step that only
-fails in position four. Split a step that is consistently half-completed. Demote a chronically
-skipped step to optional. Merge steps always done together.
-
-Output is **`jkos.beigeboard.bundle` v1** — the format that already exists. Applied by the
-existing importer at `POST /api/routines/bundle`
-([`routes/routines.js`](../../apps/beigeboard/backend/src/routes/routines.js)), which is already
-idempotent by slug, validates the whole bundle before writing anything, and never half-applies.
-**Nothing new is built on the BeigeBoard side.** `?dryRun=1` produces the diff.
-
-⚠️ Two shape constraints the author must respect, both load-bearing:
-`children: []` reads as a **leaf task**, not an empty goal · a routine may `ref` a library
-entry the same bundle teaches, because entries land first.
-
-### 8.4 Review gate
-
-**Every proposal shows a visible diff. Nothing auto-applies.** Reuse the paste pane's idea of
-rendering the first four sessions **as numbers** — a legal, plausible progression that has you
-squatting 400 lb by November is only visible as rendered sessions, never as rules.
-
-### 8.5 The design constraint
-
-Stated deliberately, and not to be softened in implementation:
-
-> **A system that reports how often you failed to follow your own plans becomes a guilt
-> engine, and a guilt engine gets closed permanently.**
-
-So: findings are framed as **defects in the routine's design**, not the user's character.
-Every finding **leads with the proposed revision**, not the failure count. The tool proposes
-routines that fit observed behaviour, and **never proposes tightening a routine the user is
-already struggling to meet.**
-
-This is a product requirement with a testable surface — a finding whose text names a count
-before it names a revision is a bug.
-
-### 8.6 Sub-task library deduplication
-
-Semantic dedup of the reusable sub-task library via embeddings — **ported from M3**, not built
-fresh. Target is the `library` table
-([`library.js`](../../apps/beigeboard/backend/src/library.js)), keyed `(user, collection, slug)`.
-
-> ⚠️ **The slug is fixed once an entry exists.** Every `ref` in every routine points at it. A
-> merge proposal must rewrite the referring routines and retire the loser; it must **never**
-> rename an entry, which silently orphans every reference.
-
-### 8.7 Correlation hypotheses
-
-Retrieve calendar density and task load around skip dates and propose whether a skip tracks
-something structural. The model **cites specific dates and asks for confirmation.** It never
-asserts a cause it cannot know.
-
-### 8.8 Cloud tier
-
-Behind the spend ceiling, escalating **only on low confidence**. Last, and optional.
-
-### Reported metrics
-
-Proposal acceptance rate against a hand-labelled set of variance findings · false-finding rate
-below the observation floor · cost and latency per capability per tier · accuracy-per-dollar
-across the three tiers.
+minimum-observations gate will correctly suppress nearly every finding and the feature
+will report nothing. If the volume is thin, the analysis is **deferred, not descoped** — step 0's
+logging keeps running and the analysis gets built when there is something to analyse.
 
 ---
 
@@ -1281,7 +1024,7 @@ Consolidated so a cold agent hits none of them.
 3. **There are TWO `occurrencesOf`s.** The one in `routines.js` is an explicit column list
    read by the reconcile passes — a column omitted there reads `undefined` and the engine
    silently does nothing with it. The one in `routes/routines.js` is `SELECT *` and is what
-   the analytics (`metricOf`, `seriesFor`, and §8) are handed. Know which you are in.
+   the analytics (`metricOf`, `seriesFor`) are handed. Know which you are in.
 4. **`logStep` fires on every patch**, including note edits — the `at` stamp needs an edge
    guard or it records "last touched", not "completed". *(Handled; §3.)* And **the log has
    one author**: every step field goes through `logStep`, which `SessionCard`'s "all as
@@ -1291,20 +1034,7 @@ Consolidated so a cold agent hits none of them.
 7. **The UTC/local skew in RULE 1** and **sparse `earned`** — see [ROUTINES.md §4, §5](ROUTINES.md)
    before touching the engine.
 
-**LazurOS**
-8. **Not in the staging stack.** Neither the staging compose file nor the Deploy Staging button
-   starts it.
-9. **`deployment.json` must exist as a file** before `up`, or Docker creates a directory.
-10. **The `/api/lazuros` prefix is PRESERVED at the edge** — alone among every peer block.
-    "Fixing" it to match the others 404s everything, and the prober will fail you.
-11. **RX 560 = Vulkan, not ROCm.** Polaris was dropped by ROCm. `ollama ps` showing CPU means
-    tier 0 is fake.
-12. **`prompts.json` placeholders are fixed by `docs.js`**, not free — a wrong name is a
-    render-time `KeyError` and a `FAILED` job.
-13. **`db.js` has no migration ledger** — a bare `CREATE TABLE IF NOT EXISTS` will silently
-    skip new columns on a deployed node.
-14. **There is no `LAZUROS_TOKEN`.** The only token is `LAZUROS_INTERNAL_TOKEN`, State node ↔
-    worker, and `/internal` is LAN-only with nothing but that bearer in front of it.
+*(8–14 retired.)*
 
 **Music**
 15. **Lossless buys nothing** below 22–24 kHz — do not build a requirement on it.
@@ -1344,11 +1074,6 @@ pnpm test:contracts                                  # the full 24-link chain
 cd music && python -m unittest discover     # 59 tests green 2026-08-18 (§8.1)
 # Runs with NO library mount: the audio fixtures are synthesised with ffmpeg, and the
 # library-backed checks skip cleanly when /mnt/Luna is absent.
-
-# Steps L1–L3
-pnpm --filter @jkos/lazuros-backend test
-pnpm prove --live https://staging.jkos.net --token <jwt>
-node packages/suite-prober/roundtrip.mjs --live https://staging.jkos.net --token <jwt>
 ```
 
 ⚠️ **Green is not running.** Step 0's value is measured in calendar days of accumulated
@@ -1358,3 +1083,53 @@ real `completed_at`. Deploy it, then read §5's number — the gate is not the f
 ⚠️ **Never pin a literal date in a routine test** ([ROUTINES.md §10.4](ROUTINES.md)) — a
 pinned `TODAY` becomes a time bomb the moment the clock passes it, and RULE 1's creation floor
 then refuses every expected occurrence.
+
+---
+
+## 12. The ranking score, and how it was chosen (2026-12-22)
+
+`apps/kouros/backend/src/discover/rank.js`. Before it, a mix or a station was "nearest to the average
+of what was played", in sound alone.
+
+**The test.** Real listeners against the real library. The public HetRec 2011 Last.fm set says which
+artists 1,892 people play; 1,525 of them play at least eight artists held here. Half of a person's artists are
+hidden, the rest are the history, and a ranking of all 1,555 library artists is scored by how high the
+hidden half comes. Weights were chosen on three fifths of the people and reported on the others. The set
+is licensed for non-commercial use, so it stayed on the workstation: **nothing from it is in this repo.**
+
+| Ranking artists, 616 held-out listeners | nDCG@50 | in the top 50 | in the top 20 |
+|---|---|---|---|
+| Nearest to the average sound (before) | .225 | 36 % | 7.8 % |
+| **The score as the code has it** | **.306** | **46 %** | **10.8 %** |
+| The search's best, with genre and a second crowding term | .305 | 45 % | 10.4 % |
+| … that, without the main crowding term | .296 | 44 % | 10.2 % |
+| … without era | .284 | 42 % | 9.7 % |
+| … without depth | .266 | 41 % | 9.1 % |
+
+The code has rounder weights (0.5, 0.3, 0.06) and leaves out the two parts that did not earn a place.
+
+**Then the real code, end to end:** `makeMixes` and `radio` over the 47,691 tracks for 200 held-out
+listeners, before and after.
+
+| | Before | After |
+|---|---|---|
+| Mixes: new-artist picks that are an artist they do play | 4.3 % | 6.4 % |
+| Mixes: share of their hidden artists found | 38 % | 45 % |
+| Mixes: likeness of one song to the next (stranger units) | 2.30 | 2.63 |
+| Stations: new-artist picks that are an artist they do play | 3.7 % | 6.7 % |
+| Stations: likeness to the seed | 2.76 | 2.64 |
+| Time for a station, on the workstation | 50 ms | 69 ms |
+
+Mixes got better for 157 of the 200 and worse for 37; stations for 155 and 12. The profile of the
+artists costs about 0.8 s, once per space build. The low percentages are a floor: a pick counts only if
+that person already played the artist, and most good suggestions are ones they had not found.
+
+**What did not work**
+- **Following the few nearest favourites** instead of all of them: sharper, and worse (.211).
+- **Teaching the sound space from co-listening** (ridge regression onto listener embeddings): worse
+  than the sound alone at every size tried.
+- **Genre tags.** They are a shop's shelves, and half the library is Rock or Pop.
+
+**What this does not show.** It tests artists, not songs, on listeners from 2011 who are not Jag. The
+dislike spread, the time-of-day rail and the song order have unit tests but no such measurement.
+Co-listening itself scored .511, on the 499 artists it knows: sound cannot reach that.

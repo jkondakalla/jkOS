@@ -1,7 +1,7 @@
 # jkOS — standing instructions for agents
 
 A self-hosted suite on TrueNAS SCALE: ORDECK (portal), jkAuth (SSO + app directory), BeigeBoard,
-KourOS (music + audiobooks), LazurOS (AI gateway), jkDeploy, and Weave (the contract between them).
+KourOS (music + audiobooks), LazurOS (AI), jkDeploy, and Weave (the contract between them).
 Repo root is `/media/jag/The Forge/jkOS` — **the path has a space; quote it.** Work on `staging`.
 
 ## Where things are
@@ -11,11 +11,11 @@ Repo root is `/media/jag/The Forge/jkOS` — **the path has a space; quote it.**
 - **`Documentation/agents/`** holds the engineering references: `TRAPS.md` (check it before
   debugging anything that smells familiar), `TESTING.md` (every command, gate and suite),
   `WEAVE.md` (the contract an app implements), `WIDGETS.md` (an app's cards on ORDECK's HUD),
-  `DESIGN.md`, `ALGORITHMS.md` (music + LazurOS design record — code cites its § numbers, so
+  `DESIGN.md`, `ALGORITHMS.md` (music design record — code cites its § numbers, so
   don't renumber), `ROUTINES.md`, `NATIVE.md` (the Android + desktop shells), and the generated
   `ROUTINE_PROMPT.md` (regenerate, never hand-edit).
-- **`native/`** holds the installable apps (jkOS, KourOS, jkOS Home, and KourOS Alpha, the native
-  Compose + Media3 app that signs in through jkAuth's native sign-in). `native/shells.js` is the one
+- **`native/`** holds the installable apps (jkOS, KourOS, jkOS Home, and three native Compose apps
+  that sign in through jkAuth's native sign-in: jkOS Alpha, the KourOS app and jkOS Launcher). `native/shells.js` is the one
   list; `pnpm native:gen` projects it into the Android and desktop builds, and `check:native` holds
   their security posture.
 - `Documentation/ARCHITECTURE.md` and `OPERATIONS.md` are the map and the runbook.

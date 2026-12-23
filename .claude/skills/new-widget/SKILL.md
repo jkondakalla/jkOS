@@ -1,6 +1,6 @@
 ---
 name: new-widget
-description: Build an ORDECK HUD widget (a card) for a jkOS app — one JSON file bound to the app's declared data, validated, drawn in every state, looked at, and committed. Use when asked to add, make or change a widget / card / HUD tile for any app (KourOS, BeigeBoard, LazurOS, ORDECK), or when a feature should surface on the HUD.
+description: Build an ORDECK HUD widget (a card) for a jkOS app — one JSON file bound to the app's declared data, validated, drawn in every state, looked at, and committed. Use when asked to add, make or change a widget / card / HUD tile for any app (KourOS, BeigeBoard, ORDECK), or when a feature should surface on the HUD.
 ---
 
 # jkOS new-widget
@@ -16,7 +16,7 @@ Run every `pnpm` command from the repo root.
 ## 1 · Find the data it shows
 
 The card can only bind what the app declares. Look in the app's declaration:
-`apps/<app>/backend/discovery.js` (LazurOS: `backend/docs.js`) — its `DATASETS` (what can be
+`apps/<app>/backend/discovery.js` — its `DATASETS` (what can be
 read, each with `cardinality` and the `item` fields) and `CAPABILITIES` (what can be done).
 
 - The fields you need are declared → go on.

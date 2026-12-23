@@ -20,7 +20,7 @@ it checks passes forever while the real code rots.
 
 | You're covering… | Shape | Copy this exemplar |
 |---|---|---|
-| A backend HTTP contract (routes, auth, validation, a job/import flow) | **boot-real-server smoke** | [apps/beigeboard/backend/test/import.smoke.mjs](../../../apps/beigeboard/backend/test/import.smoke.mjs) · [apps/lazuros/backend/test/worker-e2e.smoke.mjs](../../../apps/lazuros/backend/test/worker-e2e.smoke.mjs) |
+| A backend HTTP contract (routes, auth, validation, a job/import flow) | **boot-real-server smoke** | [apps/beigeboard/backend/test/import.smoke.mjs](../../../apps/beigeboard/backend/test/import.smoke.mjs) |
 | Pure logic in a TS package (date math, a reducer, a merge/heal fn) | **transpile-pure-logic unit test** | [test/cards-logic.mjs](../../../test/cards-logic.mjs) · [apps/ordeck/scripts/check-hud-doc.mjs](../../../apps/ordeck/scripts/check-hud-doc.mjs) |
 | A "must not regress" invariant across files (no forbidden import/class/literal) | **text-scan gate** | [test/drag.mjs](../../../test/drag.mjs) · [test/cards-purity.mjs](../../../test/cards-purity.mjs) · [test/tokens-parity.mjs](../../../test/tokens-parity.mjs) |
 | A cross-app declared-vs-enforced or topology invariant | **prober probe** | [packages/suite-prober/src/probes/](../../../packages/suite-prober/src/probes/) (e.g. `95-env-conformance.mjs`) |

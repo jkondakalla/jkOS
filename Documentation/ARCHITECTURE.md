@@ -2,8 +2,8 @@
 
 Self-hosted suite on TrueNAS SCALE: one pnpm + Turbo monorepo, one nginx front door,
 one identity provider. **ORDECK** is the portal — a widget HUD reading live data from
-every other app. **jkAuth** is the SSO and app directory. **BeigeBoard**, **KourOS**
-(music and audiobooks) and **LazurOS** are full peers on the same fabric, each owning its own data
+every other app. **jkAuth** is the SSO and app directory. **BeigeBoard** and **KourOS**
+(music and audiobooks) are full peers on the same fabric, each owning its own data
 and its own SQLite database. **jkDeploy** is the delivery pipeline. **Weave** is the
 contract that lets any of them be reached without the others knowing their internals.
 
@@ -24,14 +24,16 @@ jkOS/
 │   ├── jkauth/           SSO + app directory, Node/Express, SSR login views
 │   ├── beigeboard/       tasks/goals/routines SPA + Node backend
 │   ├── kouros/            music + audiobook SPA + Node backend
-│   └── lazuros/           AI gateway: Node "State node" + Python worker/ + providers/
+│   ├── lazuros/           AI job queue, Node backend, no page of its own
+│   └── extrudos/          the 3D printer: live view, control, failure watcher (admin only)
 ├── packages/@jkos/
 │   ├── auth-middleware   Express JWT verify — the one place every backend checks a token
 │   ├── auth-client       frontend auth + preferences hook, theme appliers
 │   ├── weave             fabric: manifest, resource bus, capability/dataset types, dispatch
 │   ├── design            hub.css tokens + theme factory + responsive breakpoints
 │   ├── ui                primitives, useBreakpoint, usePointerDrag
-│   ├── widgets            ORDECK's widget vocabulary as data: manifest, validator, walker
+│   ├── widgets            ORDECK's widget vocabulary as data: manifest, validator, walker, brief
+│   ├── harness            the assistant's loop: declared data and actions in, confirmed writes out
 │   ├── cards              shared calendar card kit (Week/Calendar views)
 │   ├── player             media primitive: timeline/queue math, MediaBackend, headless engine
 │   ├── scene              3-D view primitive: WebGL2 lifecycle (useScene), orbit rig, pure math
@@ -40,7 +42,7 @@ jkOS/
 │   └── suite-prober      conformance instrument (prove + roundtrip)
 ├── music/                Python, numpy+onnxruntime only — OUTSIDE the pnpm workspace
 ├── native/                the installable shells: shells.js (one row per app) + generator
-│   ├── android/           Gradle: TWAs (jkOS, KourOS), the jkOS Home launcher, jkOS Alpha (native)
+│   ├── android/           Gradle: TWAs (jkOS, KourOS), the jkOS Home launcher, and the native apps (jkOS Alpha, KourOS)
 │   └── desktop/           Electron (Linux .deb) — OUTSIDE the pnpm workspace, own lockfile
 ├── infra/nginx/          standalone.conf + generated peer-proxy + compose
 ├── jkos-deploy/          FastAPI deploy controller, own Compose project
@@ -83,9 +85,6 @@ standalone-nginx
             /kouros/   → staging-kouros-app:3011    (apps-generated-staging.conf)
             /deploy/   → jkos-deploy:8090
 ```
-
-LazurOS runs `network_mode: host` (it needs to broadcast raw Wake-on-LAN packets) and is
-reached at `host.docker.internal:8080` — the one host-network peer block.
 
 **Two Docker networks.** `jkos-internal` carries prod services; `nginx-staging-proxy`
 carries the staging mirrors plus jkos-deploy. nginx joins both and must start first on a
@@ -132,7 +131,7 @@ same topology, not a second one: each web shell loads its start app **at its rea
 debug build, at `staging.jkos.net`), so the cookie, the issuer and the peer proxy above apply
 unchanged. Their origin lists derive from `@jkos/suite-manifest`, and every origin an Android
 TWA trusts must serve `/.well-known/assetlinks.json` from the edge (`pnpm check:nginx`). The
-native app (jkOS Alpha) has no page: it signs in through jkAuth's native sign-in (PKCE in a
+native app (jkOS Alpha, KourOS) has no page: it signs in through jkAuth's native sign-in (PKCE in a
 Custom Tab) and calls each reached app's declared API with a Bearer token, to bases
 `native/shells.js` derives and nowhere else.
 
@@ -143,8 +142,8 @@ Custom Tab) and calls each reached app's declared API with a Bearer token, to ba
 Full contract: [WEAVE.md](agents/WEAVE.md) (read it for the
 transport model, the capability/dataset shapes, and onboarding steps). What matters here:
 
-**Apps declare, they don't call.** Each backend ships a `discovery.js` at its root (most
-apps; LazurOS names its equivalent `docs.js`) — plain data, zero side effects, safe to
+**Apps declare, they don't call.** Each backend ships a `discovery.js` at its root (an app may
+name its equivalent `docs.js`) — plain data, zero side effects, safe to
 `require()` with no env, no DB, no network. It lists **capabilities** (what can be done —
 `createItem`, `importRoutine`, …), **datasets** (what can be read, with declared filters),
 and — for the four apps that keep one — **activity** (what the user *did* there).
@@ -157,7 +156,7 @@ of how this suite shares things: two apps had grown *field-for-field identical*
 play-history tables independently, because nothing gave them a common word for it. The fix
 was a declared shape and **not** a shared table — each app keeps its own ledger (KourOS's
 `history` and `book_history`, BeigeBoard's pair of columns on
-`items`, LazurOS's job queue) and merely answers in the common shape; `fetchActivity` fans the question out and merges. That makes *"what did I
+`items`) and merely answers in the common shape; `fetchActivity` fans the question out and merges. That makes *"what did I
 do today"* answerable across the suite, and is the same mechanism as the action-audit trail.
 See [WEAVE.md §2a](agents/WEAVE.md).
 
@@ -211,7 +210,7 @@ verified**, and it is the containment that matters here: one cookie reaches ever
 `*.jkos.net` subdomain, so without it a token minted for one app is spendable at all of
 them. jkAuth checks its own audience in both `jwt.verify` calls (`tokens.js`, `SELF_AUD`).
 Every Node backend passes an `appId` to `weaveAuth` — BeigeBoard and KourOS through
-`JKOS_APP_ID` in both compose files, LazurOS in code (`appId: 'lazuros'`) — and `weaveAuth`
+`JKOS_APP_ID` in both compose files — and `weaveAuth`
 **refuses to start in production without one** (`packages/weave/src/server/auth.js`), so the
 check cannot quietly go back to being decorative after a config edit. `apps/jkauth/test/security.mjs`
 forges a token valid in every way except its audience and asserts it is refused. The one
@@ -281,20 +280,53 @@ write-only rrsync key ([infra/music-analysis/README.md](../infra/music-analysis/
 KourOS re-reads their identity on its discovery TTL, and a replaced file means new music: it
 reloads and **rescans the library**, so an upload's track arrives with its analysis.
 
-**LazurOS** (`apps/lazuros`, host network, port 8080) is the suite's AI gateway — an
-always-on Node "State node" plus a Python worker on the compute node. Every capability call
-is **asynchronous**: `POST /api/lazuros/<cap>` returns `202 {job_id}`, and callers poll. One
-SQLite `jobs` table (WAL) tracks `PENDING → PENDING_WAKEUP → IN_PROGRESS → DONE|FAILED`; a
-sleeping compute backend gets a best-effort Wake-on-LAN burst. No hardware fact — model
-tags, IPs, MACs — lives in code; every swappable piece is a provider built from a mounted
-`deployment.json`, so the same image runs any self-hoster's hardware. It is code-complete
-and gated but **has never been run against a live inference runtime.** Delegated write-back
-(a worker result committed into e.g. BeigeBoard on behalf of the requesting user) requires
-the `lazuros` service client to be enrolled in `JKOS_SERVICE_CLIENTS` and
-`JKOS_DELEGATION_CLIENTS` — **neither is set in any compose file today**, so the write-back
-path 503s on first call in any deployed environment. There is exactly one AI-related user
-preference in the suite, `preferences.lazuros.enabled` (owned by jkAuth, read by other apps
-only to hide their own AI surfaces) — no per-user model or gateway URL.
+**What KourOS learns, and what it does with it** (since 2026-12-22). `backend/src/signals/` notes
+finishes, skips, searches, what was shown and picked, and playback problems, per person, with the
+rules held by the database ([CONTROLS.md](CONTROLS.md) AC-16). Four things read it:
+
+- `discover/taste.js` turns plays, skips and ratings into liking. A skipped song also counts against
+  songs that sound like it, whoever plays them;
+- `discover/rank.js` is the one score for "does this fit them", used by the mixes, stations and the
+  time-of-day rail: like the artists they play, from the same years, collected in depth, and not just
+  close to everything ([ALGORITHMS.md § 12](agents/ALGORITHMS.md) has the measurements);
+- `discover/mixes.js` makes up to six **daily mixes**, one per group of music the person really
+  plays. Groups come from the sound vectors, or from genre without them. Playing one album over and
+  over counts for less, and most of a mix is music they don't already play. A day's mixes are stored
+  the first time they are asked for, because nothing here runs on a schedule;
+- `discover/recap.js` answers `GET /api/recap`, the year so far.
+
+**LazurOS** (`apps/lazuros`, port 3012) is the suite's AI. It runs no model: it keeps a small
+job queue (reached only through the peer proxy, `/api/lazuros/`, since it has no page) and sends each question to `OLLAMA_URL`, normally a Raspberry Pi (`wakepi`, a separate
+project) that wakes Jag's PC, passes the question on and lets the PC sleep again. Asleep is the
+normal state, so `/health` and job polling never wake it.
+
+- **Every capability is async:** `202 { job_id }`, then the `jobs` dataset until it ends
+  ([WEAVE.md § 3.1](agents/WEAVE.md)). They are `query`, `parse-task`, `breakdown-goal`,
+  `parse-document`, `widget-generate` and `converse`.
+- **It writes to no other app.** A proposed task reaches BeigeBoard only when the person adds it,
+  from the browser, with their own session.
+- **The assistant** (ORDECK's `assistant` card) is `@jkos/harness` running in the browser. It gives
+  the model each app's declared datasets and capabilities as tools, runs reads itself, and asks
+  before every write (CONTROLS AC-15). `converse` is one step of that loop. `pnpm ai:eval` scores a
+  model on it.
+- **Two models:** `LAZUROS_MODEL` for everyone and `LAZUROS_UNCENSORED_MODEL` for admins (AC-14).
+
+**ExtrudOS** (`apps/extrudos`, port 3013) is the Creality K2 from anywhere, admin only (CONTROLS AC-17).
+The backend holds one Moonraker WebSocket to `PRINTER_HOST` and, while a print runs, the printer's
+WebRTC camera, decoded by ffmpeg.
+
+- **The watcher** looks every 10 s with Obico's failure model (ONNX, on the CPU, about half a second
+  a look) and pauses the print when three of the last five looks show a mess. It learned spaghetti,
+  not first layers: it misses plastic wrapped round the nozzle, and the camera is level with the
+  plate at the start. When it cannot see, the page and `/health` say the print is unwatched.
+- **Slicing is not here.** It needs Cura, so it stays in the desktop app (`The Forge/ExtrudOS`, outside this
+  repo), which imports this app's printer link and views. Changing `backend/src/printer.mjs` or the
+  shared views changes both.
+- **One environment only:** two watchers would both pause the same print, so `PRINTER_HOST` is set
+  in production or staging, never both.
+
+There is exactly one AI-related user preference in the suite, `preferences.ai.enabled`
+(owned by jkAuth, read by other apps only to hide their own AI surfaces).
 
 **jkDeploy** (`jkos-deploy/`) is a FastAPI server behind `staging.jkos.net/deploy/`, its own
 isolated Compose project (it cannot redeploy itself). `jkos_auth.py` is a Python port of
@@ -312,7 +344,7 @@ credential on the server, so it ships exactly the commit already tested on stagi
 
 ## 5 · The data layer
 
-Every backend (jkAuth, BeigeBoard, KourOS, LazurOS) runs SQLite in WAL mode,
+Every backend (jkAuth, BeigeBoard, KourOS) runs SQLite in WAL mode,
 opened directly in-process (`better-sqlite3`) with a hand-rolled migration ladder that runs
 on require/boot — no separate migration tool. Two shapes recur across apps:
 
@@ -372,7 +404,7 @@ This section is deliberately short — Stage F ([TODO.md](TODO.md) §6) restruct
 `pnpm test:contracts` is the suite-wide gate, run by [`test/gate.mjs`](../test/gate.mjs): the
 first failure stops the run. Its steps are derived rather than listed. It runs every workspace
 package's `test` scripts (jkAuth's smokes and contracts, `@jkos/auth-middleware`, `@jkos/weave`,
-`@jkos/player`, `@jkos/scene`, `@jkos/files`, and the BeigeBoard, LazurOS and KourOS backends),
+`@jkos/player`, `@jkos/scene`, `@jkos/files`, and the BeigeBoard and KourOS backends),
 then `pnpm roundtrip` (a live write round-trip across the fabric). After the behavioral smokes
 it runs every `check:*` conformance gate (catalogued in [agents/TESTING.md](agents/TESTING.md)) — each a small Node script under `test/` or an app's own `scripts/`, asserting one
 suite-wide invariant by re-deriving it from source rather than trusting a doc. The exception
@@ -404,5 +436,5 @@ Full anatomy of both: [TESTING.md](agents/TESTING.md).
   [WIDGETS.md](agents/WIDGETS.md).
 - **Routines** — the cadence engine, the spec document, the mint rules:
   [ROUTINES.md](agents/ROUTINES.md).
-- **The music/LazurOS design record** — why the vector space and the AI gateway are built
+- **The music design record** — why the vector space is built
   the way they are: [ALGORITHMS.md](agents/ALGORITHMS.md).

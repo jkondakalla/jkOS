@@ -87,8 +87,8 @@ additive and NULL-safe: a routine that predates any of them keeps working unchan
 `started_at`, `completed_at` and the per-step `performed.steps[k].at` / `.seq` are the
 **variance instrumentation** (migration 13): they answer *when* and *in what order*,
 which nothing else here can, and which no later code can reconstruct — they exist only
-if recorded as they happen. Nothing in the engine reads them; the analysis that will
-is [ALGORITHMS.md §8](ALGORITHMS.md).
+if recorded as they happen. Nothing in the engine reads them yet; see
+[ALGORITHMS.md §3 and §5](ALGORITHMS.md).
 
 Plus two tables: **`library`** (reusable sub-tasks) and **`routine_revisions`**
 (append-only spec history).

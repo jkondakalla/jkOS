@@ -11,23 +11,22 @@ with open work collected from every session since.
 In order. Everything above "Deploy staging" must happen before the deploy; everything below it
 follows.
 
-- **Finish the off-box backup.** Run the two commands in
-  [`infra/backup/README.md`](../infra/backup/README.md): one writes the NAS's `authorized_keys`, the
-  other sets the GPG passphrase. Then run `infra/backup/install.sh` to enable the timer and the
-  failure alerts. ⚠️ **No backup has ever succeeded.** Do this before deploying anything, because
-  `staging` holds migrations for jkAuth, BeigeBoard and KourOS. (The hourly on-box ZFS snapshot of
+- **Finish the off-box backup.** Run `infra/backup/setup.sh`
+  ([README](../infra/backup/README.md)). It asks for a passphrase you choose, may ask for the NAS
+  password, then takes the first backup and restores it as a test. ⚠️ **No backup has ever succeeded.** Do this before deploying anything, because
+  `staging` holds migrations for jkAuth and KourOS. (The hourly on-box ZFS snapshot of
   `Luna/Backends` does exist, as `pool.snapshottask` id 1.)
-- **Give `truenas_admin` docker access, durably.** It works today (checked 2026-11-16: the NAS
-  has been up since 2026-09-23 and `truenas_admin` is in the `docker` group), so agents can reach
-  containers. What's unproven is a reboot: the Post-Init script (`initshutdownscript` id 1) runs
-  `usermod -aG docker truenas_admin` but races the middleware's `/etc/group` rewrite, so it
-  probably needs to wait for the docker service. After the next reboot, check
-  `getent group docker`; if `truenas_admin` is gone, run `sudo usermod -aG docker truenas_admin`.
+- **Give `truenas_admin` docker access, durably.** The NAS rebooted 2026-12-04 and the access is
+  gone (checked 2026-12-22), so agents can't reach containers. The Post-Init script edits
+  `/etc/group`, which TrueNAS rewrites from its own database, and that database lists no members
+  for `docker`. So add it there: **Credentials → Users → truenas_admin → Edit → Auxiliary Groups →
+  `docker`**. (Not tried: if TrueNAS refuses it, run `sudo usermod -aG docker truenas_admin` after
+  each reboot.) Then delete the Post-Init script (`initshutdownscript` id 1), and check
+  `getent group docker` after the next reboot.
 - **Generate the service-client secrets.** `JKOS_SERVICE_CLIENTS` and `JKOS_DELEGATION_CLIENTS` in
-  [`apps/jkauth/.env.example`](../apps/jkauth/.env.example), and `JKOS_SERVICE_CLIENT_ID`/`_SECRET`
-  in LazurOS's. Use `openssl rand -hex 32`, and grant `beigeboard:create`, not `beigeboard:write`.
-  ⚠️ An id or secret containing `:` or `,` makes jkAuth refuse to boot, deliberately. LazurOS
-  refuses to start in production without them.
+  [`apps/jkauth/.env.example`](../apps/jkauth/.env.example). Use `openssl rand -hex 32`, and
+  grant `beigeboard:create`, not `beigeboard:write`.
+  ⚠️ An id or secret containing `:` or `,` makes jkAuth refuse to boot, deliberately.
 - **Rebuild jkos-deploy, prune its old images, and rotate `BREAK_GLASS_TOKEN` if it was ever set.**
   Images built before 2026-09-25 contain the host's `jkos-deploy/.env` in a layer
   (`docker image ls jkos-deploy*`, then remove the old ones). Not an incident: anyone who could
@@ -35,18 +34,12 @@ follows.
   the same rebuild.
 - **Rotate the Qobuz password at Qobuz.** It's still in git history at `e3c829a`. Rotation is the
   only fix; history is never rewritten.
-- **Set up music-analysis delivery.** Until you do, staging's KourOS shows "0 tracks analysed". Steps
-  1–3 of [`infra/music-analysis/README.md`](../infra/music-analysis/README.md):
-  1. Create the `Luna/jkos-analysis` dataset and `setperm` it. It mounts over the empty directory
-     Docker made.
-  2. Run `install.sh`.
-  3. Authorise the key under `rrsync -wo -no-del`.
-
-  The analysis is already finished, in `music/out/`. ⚠️ Then **restart the KourOS container**: the
+- **Set up music-analysis delivery.** Run `infra/music-analysis/setup.sh`
+  ([README](../infra/music-analysis/README.md)). Until you do, staging's KourOS shows "0 tracks
+  analysed" and daily mixes group by genre instead of sound. The analysis is already finished, in `music/out/`. ⚠️ Then **restart the KourOS container**: the
   running one won't see a dataset mounted over its directory.
 - **Deploy staging** ("Sync Staging"), then **restart nginx** (never reload). Staging was last
-  deployed 2026-09-25; §3 lists what it will pick up.
-  ⚠️ This deploy makes nginx refuse hostnames it doesn't host, so `sylibos.jkos.net` is refused.
+  deployed 2026-11-19 at `ab4b4ea`; §3 lists what it will pick up.
 - **Retire the folded apps on the NAS** (after the deploy). The audiobook data exists on staging
   only. An agent can do steps 1–4 once docker works; step 5 is yours.
   1. **Snapshot the audiobook DB**, never the live file (its data is still all in the `-wal`):
@@ -107,8 +100,6 @@ follows.
 - **Re-download two zero-byte FLACs:**
   `Dodheimsgard - Black Medium Current (2023)/08. Abyss Perihelion Transit.flac` and
   `Geese - Getting Killed (2025)/11. Long Island City Here I Come.flac`.
-- **LazurOS's two hardware facts:** `TODO_EMILY_MAC` and `TODO_EMILY_IP` in
-  [`apps/lazuros/deployment.jag.json`](../apps/lazuros/deployment.jag.json).
 - **Local leftovers on Emily, yours to delete** (gitignored, so nothing tracks them):
   - `apps/papyros/.env`: a retired app's env file, so read it for anything you still need first;
   - `music/meshes-2s.db` (396 MB, superseded by `meshes.db`);
@@ -128,20 +119,18 @@ Each one blocks work an agent could otherwise do alone. Answer in place.
 
 - **What is the end-of-2026 pre-release, and what is it called?** ⭐ *Recommended:* "staging,
   hardened and deployed", meaning §1 through "Promote and tag", plus whatever of §8 P1–P4 and §4
-  fits. Named as post-release work rather than left half-done: §6 phases 6–11, LazurOS L1–L3, KourOS
+  fits. Named as post-release work rather than left half-done: §6 phases 6–11, KourOS
   Alpha on a device, and the Node 22 move. Version `v0.2.0-pre`, with release notes an agent drafts
   from §3 once you've picked the scope. (Package versions are a mix of `0.1.0`, `0.5.0` and `1.0.0`;
   the release is the moment to make them one.)
-- **The deploy console rebuild (§8) needs four answers:**
+- **The deploy console rebuild (§8) needs three answers:**
   1. **Port the controller to Node?** ⭐ Yes. It would use `@jkos/auth-middleware` directly, retire
      `jkos_auth.py` (a second copy of the admin check that already broke `/deploy` once), and put
      the controller on the gate. The alternative is to keep Python and add a test virtualenv.
   2. **Snapshot the databases before each deploy?** `VACUUM INTO` a dated copy of each app's DB
      before `up -d` runs migrations. Keeping the last N means pruning old copies automatically,
      which deletes data, so N is yours to pick.
-  3. **LazurOS in prod:** (a) add it to staging; (b) ⭐ take it out of the prod compose until L1,
-     since it has never run live and would make the promote fail; (c) keep it and let the preview warn.
-  4. **Should P5 wait for phase 9's server renderer?** ⭐ Yes. The alternative makes the deploy
+  3. **Should P5 wait for phase 9's server renderer?** ⭐ Yes. The alternative makes the deploy
      console the renderer's first consumer, which pulls phase 9 forward.
 - **Where does the backup status get published?** The backup runs on the workstation; no backend
   can see `last-run.txt`.
@@ -155,55 +144,53 @@ Each one blocks work an agent could otherwise do alone. Answer in place.
   Only worth it if the production item count is growing, which you can read and an agent can't.
 - **May an agent change machine state** (systemd units and the like)? Until you say otherwise,
   agents stop at "here is the installer, run it". A kickoff prompt can grant a one-off exception.
-  (LazurOS is out of scope until the alpha: §10.)
 
 ---
 
-## 3 · What's on staging and not deployed
+## 3 · What's not deployed
 
-Everything since 2026-07-30, when `main` was last merged. The staging *deploy* last ran 2026-09-25.
-- the reset program's stages A–E;
-- the security fixes;
-- the audiobook fold and the listening session;
-- widget phases 1–5;
-- jkAuth's native sign-in and the first native app;
-- the 2026-11-02 dependency fixes;
-- the 2026-11-04 controls work: CONTROLS.md, the root README, and jkDeploy's `PROD_BRANCH` default.
-- registration by invitation (jkAuth migration 025), and the edge's 403 on production's
-  `/auth/register` until production runs it (§10 K11 removes that).
-- the alpha's server half (pushed 2026-11-17, no migrations):
-  - jkAuth's account routes take the app's Bearer token;
-  - native-clients.json lists jkOS Alpha alone;
-  - Weave's `in` filter (KourOS tracks by id);
-  - BeigeBoard declares what the app calls: the tree on `createItem`, `calendarStatus`, the
-    library's entry writes, a routine's document round trip;
-  - BeigeBoard's corrected `syncCalendar` and `importRoutineBundle` declarations.
-- jkOS Alpha's §10 I and its visual pass, every shell at `0.2.0`, ORDECK's clock reading the
-  right day of the year, and deloading someone else's session answering 404 (2026-11-18, no
-  migrations).
-- jkOS Alpha's player pass (2026-11-19, app only, no server change): KourOS opens on its Home;
-  Now Playing and the mini player as the web draws them, for the phone and as a remote;
-  shuffle and repeat; a book's next and previous are chapters everywhere, with −30/+30 in the
-  notification; a dropped stream is picked up again; the album, artist, playlist and search
-  pages, and the action sheet, in the kit. Its device checks are in OPERATIONS § Native apps
-  (G1, G2, G3).
+**Staging runs `ab4b4ea`,** deployed 2026-11-19 (read from the NAS checkout 2026-12-22;
+invite-only registration and native sign-in both answer there). **Production's checkout is
+`e8f0841`,** from 2026-06-29.
 
-**What each deploy migrates** (read from the live databases on 2026-11-16, read-only):
+Staging's next deploy picks up:
+- jkOS Alpha's player pass (2026-11-19), which is app only: nothing on the server changes;
+- the new LazurOS (§5), its cards on ORDECK, and the retirement of the old one;
+- the sign-in clients of jkOS Launcher and the KourOS app (`native-clients.json`): neither can sign in
+  on staging before it;
+- KourOS's daily mixes, its notes on listening with their switch (Settings), and the year so far;
+- dependency updates for the December 2026 advisories.
 
-- **The staging deploy runs three migrations, all jkAuth's:** 023 (triggers on
-  `widget_registry`), 024 (a `sessions.client_id` column, the `native_auth_codes` table and two
-  triggers) and 025 (the `registration_invites` table and its triggers). Each only adds. Staging's
-  BeigeBoard and KourOS are already at 15, their latest.
-- **The production promote runs far more:** jkAuth 015–025, BeigeBoard 8–15, and KourOS 1–15 on a
-  database that doesn't exist yet. Production's code is `main` from 2026-07-30. No migration drops
-  a table or a column. Four rewrite stored values in place: jkAuth 020 and BeigeBoard 8 convert
+**What each deploy migrates:**
+
+- **The staging deploy runs two migrations.** KourOS's 16 adds the tables for listening notes and
+  daily mixes. jkAuth's 026 carries an AI switch turned off
+  under the old key (`preferences.lazuros`) to the new one (`preferences.ai`). LazurOS creates its
+  own new database.
+- **The production promote runs far more:** jkAuth 016–026, BeigeBoard 8–15, and KourOS 1–16 on a
+  database that doesn't exist yet (its databases were read 2026-11-16). No migration drops
+  a table or a column. Five rewrite stored values in place: jkAuth 020 and BeigeBoard 8 convert
   timestamps to millisecond ISO, BeigeBoard 11 backfills `spec_version`, and jkAuth 021/022 delete
-  the two retired apps' `app_registry` rows. That is why the backup comes first (§10 K3).
+  the two retired apps' `app_registry` rows, and jkAuth 026 adds the `ai` preference. That is why the backup comes first (§10 K3).
 
 ---
 
 ## 4 · KourOS
 
+**The goal (Jag, 2026-12-22): replace Plexamp, with what Spotify does well.**
+
+- **Import Plex's play history**, so taste and daily mixes know years of listening from the first
+  day. Plex runs on the same NAS; its history needs a Plex token, which is Jag's to give.
+- **More to build on the listening notes:** a shuffle that avoids what you keep skipping, "not this
+  song" on a mix, and saving a mix as a playlist.
+- **A listener-to-listener signal** ("people who play this also play…") is the next big gain for
+  recommendations: in the offline test it scored about twice what sound does
+  ([ALGORITHMS.md § 12](agents/ALGORITHMS.md)). ListenBrainz publishes such data under CC0. Downloading
+  its whole set would tell nobody what is in the library; asking it per artist would. Jag's call.
+- **Recommendation weights nobody could measure:** how far a skipped sound sinks, and how fast the
+  time-of-day rail learns. Tune them once there are weeks of real skips.
+- **Not in the notes yet:** BeigeBoard (focus hours, routine streaks) in the personal insights, and
+  whether an AI answer was accepted. Both belong to other apps and need their own declared shape.
 - **M5: walking shuffle.** Pick a start, then repeatedly step to a nearby unplayed track, so the set
   drifts. A temperature parameter trades album coherence for variety. This is the feature the
   vector pipeline exists for. It joins KourOS's `tracks` by absolute path. Then draw its path as a
@@ -229,27 +216,36 @@ Everything since 2026-07-30, when `main` was last merged. The staging *deploy* l
 - *Known behaviour, not a bug:* a private window is a new device every time. Unseen devices are
   forgotten after 90 days.
 
+**The KourOS app** runs on the emulator against a placeholder library: signing in, mixes, albums, the
+queue, a chaptered audiobook, the lock-screen player, and the listening notice and switch. Next:
+
+- **On your phone, on staging:** real sign-in, your library's size, Bluetooth and headset buttons, a
+  long listen with the screen off.
+- **To replace Plexamp it still needs** downloads for offline, gapless playback checked and crossfade, loudness
+  levelling, lyrics, Android Auto, and sorting and filters in the Library. Downloads are the big one.
+- **Decide before a release build:** the package `net.jkos.kouros.app` is permanent once installed
+  release-signed. When it covers the KourOS TWA, retire the TWA (its package can't be reused by this app
+  without uninstalling).
+
 ---
 
-## 5 · LazurOS — the ladder
+## 5 · LazurOS — the AI app
 
-**Frozen 2026-11-16** until the alpha is in your hands (§10).
+Rebuilt from scratch 2026-12-22 and tested on Emily with real models; **never deployed**. How it
+fits together: [ARCHITECTURE.md § 4](ARCHITECTURE.md#4--the-apps).
 
-Code-complete, **never run live.** [LAZUROS_STARTUP.md](LAZUROS_STARTUP.md) is the runbook;
-reasoning is in [ALGORITHMS.md §5–§8](agents/ALGORITHMS.md).
-
-- **V: the completion-volume read.** Last measured 2026-08-18: zero completed items in the staging
-  DB, so migration 13's trigger is unproven live. One real completion closes it. ⚠️ Copy the `-wal`
-  with the `.db` when reading it.
-- **L1: minimal bring-up.** Ollama, the State node, and jkAuth enrolment. Whisper, Piper and the
-  DDGS sidecar are off the critical path.
-  - ⚠️ `ollama ps` must show the GPU, or tier 0 is fake.
-  - ⚠️ `prompts.json` placeholders must match the capability's body fields in
-    [`apps/lazuros/backend/docs.js`](../apps/lazuros/backend/docs.js) exactly, or the job goes `FAILED`.
-- **L2: prompt versioning, an audit schema and an eval harness.** First, not last. Gate: one
-  capability has a reproducible score.
-- **L3: the variance feature.** Prescribed-versus-performed reconciliation: statistics in SQL, an
-  LLM only for the proposal text, thin findings suppressed rather than caveated. Gated on V.
+- **You:**
+  1. Set up the Raspberry Pi that wakes Emily: `wakepi/README.md`, beside this repo: one command, `./setup`.
+  2. On the NAS, `apps/lazuros/.env` already exists with the sign-in key. Add `OLLAMA_URL` (`./setup`
+     prints the line) and, if you want the uncensored model (admins only),
+     `LAZUROS_UNCENSORED_MODEL=unbound`. Without `OLLAMA_URL` the app runs
+     and refuses questions.
+  3. Deploy staging (§1), then ask something on the HUD's Assistant card.
+- **After the deploy,** publish one card through the Widget Workshop. It has been validated and
+  previewed locally, never published through jkAuth's real door.
+- **The assistant has never searched a real music library.** The local test had no KourOS data.
+- **The small model can't write a whole card reliably** (3 of 7 in one test). ORDECK therefore
+  has it fill in a guided draft, and "Copy for Claude" hands the full brief to a stronger model.
 
 ---
 
@@ -318,7 +314,7 @@ failing against the old code before it is trusted.
    - **The Map's near list** lost its thumbnails, the whole-row highlight and its glass readout
      card, until phase 6's shared `TrackRow`. Its screen-reader line lost the track count.
    - **KourOS's host holds the AI kill switch closed** (`aiEnabled: false`). Read the profile's
-     switch when a KourOS screen reaches LazurOS.
+     switch when a KourOS screen reaches an AI app.
 6. **KourOS, the rest.**
    - A virtual list first (47,000 tracks).
    - Library, books, book detail, playlists (a `sortable` primitive), queue, search, album and
@@ -381,7 +377,7 @@ failing against the old code before it is trusted.
   - The AccuWeather key sits in `localStorage` and request URLs (ORDECK has no backend to host a
     `defineConnector`).
   - ORDECK's `BbItem` is hand-typed rather than BeigeBoard's `ITEM_SHAPE`. Phase 8 replaces it.
-  - A dataset's prose is `description` in KourOS and LazurOS and `doc` nowhere, because
+  - A dataset's prose is `description` in KourOS and `doc` nowhere, because
     `DatasetDef` declares neither.
 - **KourOS `/api/albums` still pages by `offset`.** A deliberate exception, safe while the catalog
   changes only on rescan. ⚠️ It becomes a bug the moment the catalog gains incremental writes.
@@ -411,8 +407,7 @@ running where (per service, by commit), what this button will change, and who di
   - The Production card shows the checkout's commit, not what's running: a failed build leaves the
     card on the new commit while the old images run.
   - No image records its commit.
-  - There's no per-service view, and LazurOS is prod-only, so "promote ships what staging ran" is
-    false for it.
+  - There's no per-service view.
 - **Audit trail:**
   - Nothing records who deployed.
   - Every deploy truncates `last.log`, and `/var/log/jkos-deploy` isn't a volume.
@@ -472,7 +467,8 @@ P2–P4 need one controller rebuild by you on the host; P1 ships with a normal s
 - **No scheduler, no cron in this suite.** A decision, not an omission.
 - **Git history is never rewritten.**
 - **No third party touches the backups.** The off-box copy is pulled onto your workstation.
-- **Retired apps stay retired.** Don't resurrect one from history.
+- **Retired apps stay retired.** Don't resurrect one from history. (LazurOS came back at Jag's
+  request, written new, not restored.)
 - **No Python or numpy in KourOS's image.** The analysis stays in `music/`, with one copy of the
   transform.
 - **No "is anything consuming this contract?" probe.** An unconsumed contract is the correct steady
@@ -493,13 +489,16 @@ phase that changes the app ends in a staging APK you can install.
 
 **Decided 2026-11-16. Don't re-propose:**
 
-- **One app, hand-built.** The first native KourOS app became jkOS Alpha: Kotlin and Compose screens written
+- **One app for the suite, hand-built.** jkOS Alpha grew from the first native KourOS app: Kotlin and Compose screens written
   against each app's declared datasets and capabilities. No WebView, no TWA inside it, and no
   native widget renderer until after the alpha.
 - **The shells merge into it.** The native app's row in `native/shells.js` is jkOS Alpha's:
   one package, one jkAuth client. The jkOS and KourOS TWAs, jkOS Home and the desktop `.deb` are
   frozen. The TWAs retire once the app covers them (phase J). A phone app covers neither the
   kiosk launcher nor the Linux desktop, so those two stay.
+- **KourOS has an app of its own again** (your call, 2026-12-22), to replace Plexamp: `:kouros`
+  ([NATIVE.md § 5a](agents/NATIVE.md#5a--kouros--the-listening-app)). It shares its sign-in and player
+  with jkOS Alpha through `:listen`. The KourOS TWA stays until it covers the TWA.
 - **Backends stay separate apps.** The merge is in the client. Weave, each app's database and
   its migration ladder are unchanged.
 - **Day-one scope:**
@@ -511,7 +510,7 @@ phase that changes the app ends in a staging APK you can install.
   - Account and devices.
 - **Testers:** you first, as an admin, on staging. Production sign-in for invited testers is the
   last phase (K), and it is switched on only when you decide.
-- **Frozen until the alpha is in your hands:** §5, §6 and §8. §4's web-only features (M5, the
+- **Frozen until the alpha is in your hands:** §6 and §8. §4's web-only features (M5, the
   vapor pulsarmap) aren't alpha work either.
 
 **Rules for every phase:**
@@ -540,7 +539,7 @@ phase that changes the app ends in a staging APK you can install.
 
 1. **You:** §1 in order through "Deploy staging": the backup, the service-client secrets, the
    jkos-deploy rebuild, music-analysis delivery, then the deploy and the nginx restart. The Qobuz
-   rotation can happen any time. `origin/staging` holds everything (pushed 2026-11-17, with §10 D–H).
+   rotation can happen any time. The alpha's server half (D–I) is already on staging (§3).
 
    The NAS's `.env` files were compared with each `.env.example` (key names only, 2026-11-16).
    **Nothing the staging deploy needs to boot is missing.** What isn't set, on staging and
@@ -553,59 +552,52 @@ phase that changes the app ends in a staging APK you can install.
      known gap) and the Google and Microsoft OAuth keys (no calendar account can be connected).
    - jkos-deploy: `BREAK_GLASS_TOKEN` is not set, so break-glass is off and there is nothing to
      rotate. Production has no `jkos-deploy/.env` or `apps/kouros/.env`; the promote needs both.
-   - LazurOS (production only): everything but the public key, so it would refuse to boot (§10 K2).
 2. **Verify.**
    - `pnpm prove --live https://staging.jkos.net` with an admin token you paste (the
      `jkos_token_staging` cookie, valid 15 minutes), then the live round trip.
    - KourOS reports more than zero analysed tracks.
-   - `/auth/native/authorize` with no parameters answers jkAuth's 400 page, not "Native sign-in
-     is not enabled".
-   - `/auth/register` on staging draws no form, and `https://auth.jkos.net/auth/register`
-     answers 403 "Registration is closed."
 3. **Retire the folded apps:** §1's steps 1–4 (read the dry run before `--apply`), your step 5,
    then step 6, which deletes the importer.
 4. **You:** §1's listening-session checks on real devices.
 
 ### D · One app
 
-Pushed 2026-11-17, not deployed: the row, the derivation, the module and its packages, the
+On staging since 2026-11-19: the row, the derivation, the module and its packages, the
 tabbed shell, the tabs-by-`aud` rule and `check:native`'s declared-routes rule.
 
 ### E · jkAuth: the account routes take a Bearer token
 
-Pushed 2026-11-17, not deployed. The five account routes take the app's Bearer user token
+On staging since 2026-11-19. The five account routes take the app's Bearer user token
 (`resolveCaller`). The token endpoint names the app's own session (`family_id`), so the app
 can mark "this device".
 
-1. **You:** the staging deploy (phase B's) carries D–I.
-
 ### F · Account and devices
 
-Pushed 2026-11-17, not deployed. It covers who you are, the display name and the theme mode
+On staging since 2026-11-19. It covers who you are, the display name and the theme mode
 through `/auth/profile`, your devices from `/auth/sessions` with sign-out, the build, and sign
 out. Password and two-factor open jkAuth's own page in a Custom Tab.
 
-1. **You:** after the deploy, run OPERATIONS § Native apps' phase F checks.
+1. **You:** run OPERATIONS § Native apps' phase F checks.
 
 ### G · KourOS
 
 One APK carries all of D–I: `~/Android/jkos-apks/jkos-alpha-0.2.0-staging.apk` (or build it:
 `pnpm android:build -- :ordeck:assembleDebug`). Each step below has its device checklist.
 
-1. **Search, queue and playlists.** Built and pushed 2026-11-17, not deployed.
-   **You:** after the deploy, run OPERATIONS § Native apps' G1 checks.
-2. **Audiobooks.** Built and pushed 2026-11-17, not deployed.
+1. **Search, queue and playlists.** On staging since 2026-11-19.
+   **You:** run OPERATIONS § Native apps' G1 checks.
+2. **Audiobooks.** On staging since 2026-11-19.
    - **No compat path.** `/api/books/stream` direct-plays the file, and every book in the
      library is a single `.m4b` (18 of 18, counted on the mount 2026-11-17), which ExoPlayer's
      MP4 extractor reads. The remux ladder is for Firefox's `mp4parse`. Add `?compat=1` only if
      a device check finds a book that won't play.
    - Not in the app, on purpose: the web's offline copies, downloads, "Fix metadata" and the
      admin rescan and match.
-   - **You:** after the deploy, run OPERATIONS § Native apps' G2 checks.
-3. **The listening session.** Built and pushed 2026-11-17, not deployed. The
+   - **You:** run OPERATIONS § Native apps' G2 checks.
+3. **The listening session.** On staging since 2026-11-19. The
    phone is a device of the session, as the output or as a remote for another device, and edits
    the output's queue from its Queue screen. The design is in NATIVE.md § 5.
-   - **You:** after the deploy, run OPERATIONS § Native apps' G3 checks.
+   - **You:** run OPERATIONS § Native apps' G3 checks.
    - Not done, on purpose: the phone cues the session only when the session names this
      phone; the web cues on every idle device. The phone's own volume isn't on its picker:
      its volume buttons set it.
@@ -616,24 +608,24 @@ One APK carries all of D–I: `~/Android/jkos-apks/jkos-alpha-0.2.0-staging.apk`
 Each step ends in an APK and a device checklist. Everything goes through a capability declared in
 [discovery.js](../apps/beigeboard/backend/discovery.js).
 
-1. **Today and quick actions.** Built and pushed 2026-11-17, not deployed. Pin and focus are the
+1. **Today and quick actions.** On staging since 2026-11-19. Pin and focus are the
    person's HUD shelf in jkAuth's preferences, read and written as the web's `hudPrefs.ts` does
    (`native/hud-shelf-cases.json`). Every body the app sends carries only its capability's
    declared fields (`native/beigeboard-body-cases.json`, CONTROLS.md CF-4).
-   **You:** after the deploy, run OPERATIONS § Native apps' H1 checks.
-2. **Goals and milestones.** Built and pushed 2026-11-17, not deployed. `createItem` now declares the
+   **You:** run OPERATIONS § Native apps' H1 checks.
+2. **Goals and milestones.** On staging since 2026-11-19. `createItem` now declares the
    tree (`parent_id`, `scope`, `accent`, kinds goal and milestone) it always took. That's a
-   server change, in the same staging deploy. Moving an item to another parent isn't built:
+   server change, deployed with it. Moving an item to another parent isn't built:
    `updateItem` doesn't declare `parent_id`. Editing a goal's target and "done means" waits on
    the same thing.
-   **You:** after the deploy, run OPERATIONS § Native apps' H2 checks.
-3. **The calendar.** Built and pushed 2026-11-17, not deployed. BeigeBoard now declares
+   **You:** run OPERATIONS § Native apps' H2 checks.
+3. **The calendar.** On staging since 2026-11-19. BeigeBoard now declares
    `calendarStatus` (`GET /api/auth/:provider/status`), the read that says whether a sync
-   applies. That's a server change, in the same deploy. Connecting a calendar stays on the web.
-   **You:** after the deploy, run OPERATIONS § Native apps' H3 checks.
-4. **Routines and the library.** Built and pushed 2026-11-17, not deployed.
+   applies. Connecting a calendar stays on the web.
+   **You:** run OPERATIONS § Native apps' H3 checks.
+4. **Routines and the library.** On staging since 2026-11-19.
    - BeigeBoard first declared what the app needed, and fixed what it found wrong. That's three
-     server changes, in the same deploy:
+     server changes, deployed with it:
      - the library's one-entry writes;
      - the routine's document read, and the import fields that document carries;
      - `importRoutineBundle`'s body, which declared `{ bundle, dryRun }` and never worked as
@@ -641,11 +633,11 @@ Each step ends in an APK and a device checklist. Everything goes through a capab
    - A pasted document's undeclared keys are named back as "not sent", never forwarded.
    - Not built: the web's RoutineForge (a form-based routine editor). On the phone a routine is
      its document, checked by dry run before it's imported.
-   - **You:** after the deploy, run OPERATIONS § Native apps' H4 checks.
+   - **You:** run OPERATIONS § Native apps' H4 checks.
 
 ### I · The HUD as home
 
-Built 2026-11-18 on `staging`, not pushed, not deployed. The Home tab is your HUD: your cards in
+Built 2026-11-18, on staging since 2026-11-19. The Home tab is your HUD: your cards in
 the order you arranged them for a phone on the web, one column, pull to refresh. Clock, Today,
 Calendar, Week, Focus, Pinned, Systems and Alerts. Tapping an item opens its BeigeBoard sheet
 over the Home.
@@ -655,16 +647,16 @@ over the Home.
   where the edge gates them (CONTROLS.md CF-3).
 - Arranging stays on the web; the Home's ✎ opens it. **Weather isn't built**: its AccuWeather key
   lives in the browser's `localStorage` (§7), and an APK must not carry one. Another app's card
-  (KourOS's, LazurOS's) is counted at the foot, not drawn.
+  (KourOS's, for one) is counted at the foot, not drawn.
 - The web's own phone tier draws the Week card as a time grid squeezed into two columns; the app
   draws a seven-day agenda instead. Fixing the web's is §6 work.
-- **You:** after the deploy, run OPERATIONS § Native apps' I checks.
+- **You:** run OPERATIONS § Native apps' I checks.
 
 ### J · The alpha
 
 Every shell is `0.2.0`, and the native docs are rewritten from the code (2026-11-18).
 
-1. **You:** after the deploy, install `~/Android/jkos-apks/jkos-alpha-0.2.0-staging.apk` and run
+1. **You:** install `~/Android/jkos-apks/jkos-alpha-0.2.0-staging.apk` and run
    the full device pass from OPERATIONS § Native apps, every phase's checks. The app has no
    `ACCESS_NETWORK_STATE`, so watch that playback starts and recovers after a network change.
    Fixes land here.
@@ -678,21 +670,19 @@ Every shell is `0.2.0`, and the native docs are rewritten from the code (2026-11
 Each step is your decision. In order:
 
 1. §8 P1–P4 land: the first big promote gets a preview and a ledger.
-2. §2's LazurOS question is answered. Its recommendation is to take LazurOS out of the prod
-   compose until L1; otherwise the promote fails.
-3. Backups are proven: an off-box backup has succeeded and been restored, before production runs
+2. Backups are proven: an off-box backup has succeeded and been restored, before production runs
    the migrations.
-4. KourOS gets its production DNS record (orange-cloud: OPERATIONS § the TWA handshake, trap 3).
-5. Production jkAuth gets `JKOS_NATIVE_ENV=production`. Until then a release build can't sign in.
-6. **The release key.** `pnpm android:signing` is yours alone. Back the key up off this machine.
-7. The release build: `pnpm android:build -- assembleRelease`, then
+3. KourOS gets its production DNS record (orange-cloud: OPERATIONS § the TWA handshake, trap 3).
+4. Production jkAuth gets `JKOS_NATIVE_ENV=production`. Until then a release build can't sign in.
+5. **The release key.** `pnpm android:signing` is yours alone. Back the key up off this machine.
+6. The release build: `pnpm android:build -- assembleRelease`, then
    `apksigner verify --print-certs`.
-8. **Distribution.** Recommended: a jkAuth-gated download at the edge, with the APK's SHA-256
+7. **Distribution.** Recommended: a jkAuth-gated download at the edge, with the APK's SHA-256
    beside it. The alternatives are Play Console internal testing, or handing the file over.
-9. Invite the testers as `user`s; they reach BeigeBoard and KourOS. What they can reach of each
+8. Invite the testers as `user`s; they reach BeigeBoard and KourOS. What they can reach of each
    other's data is CONTROLS.md AC-12, and the tests it cites.
-10. Settle §2's pre-release question, then promote and tag (§1).
-11. Remove the edge's refusal of production's `/auth/register` once production runs
+9. Settle §2's pre-release question, then promote and tag (§1).
+10. Remove the edge's refusal of production's `/auth/register` once production runs
     invite-only registration: the `location ~* ^/auth/register/?$` block in
     `infra/nginx/standalone.conf`, `checkRegistrationClosed` in
     `infra/nginx/gen-nginx-weave.mjs`, and the last sentence of CONTROLS.md AC-11.
