@@ -20,7 +20,7 @@ import http from 'node:http';
 const DEFAULT_PREFS = {
   theme: { mode: 'system', primary: '#4b3f8f', secondary: '#dba13c' },
   effects: { grain: true, grainStrength: 0.35, halation: true, scanLines: false, scanStrength: 0.25, artifacts: false },
-  lazuros: { enabled: true },
+  ai: { enabled: true },
 };
 
 export function startAuthStub({ port = 3010, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], user = {} } = {}) {
@@ -67,7 +67,7 @@ export function startAuthStub({ port = 3010, origins = ['http://localhost:5173',
           try {
             const body = JSON.parse(raw || '{}');
             // Deep-merge one level, which is the shape every caller sends: whole
-            // slices (theme / effects / lazuros), never individual keys.
+            // slices (theme / effects / ai), never individual keys.
             for (const [k, v] of Object.entries(body.preferences || {})) {
               preferences[k] = v && typeof v === 'object' && !Array.isArray(v)
                 ? { ...(preferences[k] || {}), ...v } : v;

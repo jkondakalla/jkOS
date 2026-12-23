@@ -1,0 +1,11 @@
+/* The listening-signals notice and its settings section. */
+.kr-signals-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.kr-signals-text { margin: 10px 0; font-size: 0.8rem; line-height: 1.5; color: var(--color-muted); }
+.kr-signals-notice {
+  margin: 14px 0 20px;
+  padding: 4px 14px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--jk-radius-soft);
+  background: var(--color-card);
+}
+.kr-signals-notice .kr-signals-row { justify-content: flex-start; }

@@ -141,7 +141,7 @@ async function applyCandidate(db, dataDir, doFetch, book, candidate) {
 }
 
 /* ── 4.3: matchAllMissing's conservative exact-match gate ─────────────────────────
-   Manual-first is suite philosophy (git history, 4.3) — AI-assist via LazurOS is parked, so
+   Manual-first is suite philosophy (git history, 4.3) — AI-assist is parked, so
    this stays deliberately dumb: case-fold + trim + collapse inner whitespace, NOTHING
    fuzzier (no Levenshtein/soundex/subset matching). A near-miss ("Foundation" vs
    "Foundation: A Novel", "J.R.R. Tolkien" vs "JRR Tolkien") is exactly the kind of call
@@ -335,7 +335,7 @@ function createMatchRouter({ db, dataDir, fetch: injectedFetch }) {
   // Same admin gate as routes/library.js's rescanLibrary (req.user.role === 'admin',
   // not a raw scope-array lookup) for the same reason documented there: weaveAuth's
   // documented dev fallback injects {sub, role:'admin'} with no scope array, and this
-  // is the suite's existing admin-gate precedent (apps/lazuros/backend/routes/jobs.js).
+  // is the suite's admin-gate convention.
   // The capability doc (discovery.js) still declares scopes:['kouros:admin'] — role
   // and scope agree for every real token, this check is just resilient to the dev stub.
   router.post('/api/match/all', async (req, res) => {

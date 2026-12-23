@@ -3,7 +3,7 @@
 // backend/src/library/probe.js: parseProbe() and the ffprobe-tag → `books`-column
 // mapping (mapTagsToColumns), plus their normalizeTags/extractYear/parseGenres
 // helpers. Drives the REAL module (a plain CommonJS file, so no TS transpile is
-// needed — just createRequire, same as lazuros' providers.smoke.mjs) against
+// needed — just createRequire) against
 // hand-authored ffprobe JSON fixtures. No `ffprobe` exec, no network, no DB.
 //
 // Run standalone:  node apps/kouros/backend/test/books.probe.smoke.mjs

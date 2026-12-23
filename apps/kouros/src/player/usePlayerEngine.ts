@@ -35,9 +35,10 @@ import {
 } from '@jkos/player/core';
 import type { Track } from '../api';
 import { createHistoryEvent, useTrackCache } from './api';
+import { signal } from '../signals';
 import { createBookHistoryEvent } from '../books/api';
 import {
-  compositionFor, decodeRef, rateAppliesTo, streamUrlFor,
+  compositionFor, decodeRef, encodeRef, rateAppliesTo, streamUrlFor,
   unifiedBookmarks, unifiedCompat, unifiedItemLoader, unifiedProgress, unifiedUrls,
   type PlayableItem, type SourceId, type UnifiedBookmarkRow, type UnifiedProgressRow,
 } from './sources';
@@ -194,6 +195,25 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
    *  cursor move within the same one (a skip is still "playing the album"). The
    *  history recorder stamps it on each track listen; Home groups by it. */
   const contextRef = useRef<string | null>(null);
+  const surfaceRef = useRef('other');
+
+  // ── How a song ended, for the listening signals. `history` cannot say it: a pause and
+  // a skip are both "not completed". Read when the NEXT request arrives, while the refs
+  // still hold the outgoing item. ──
+  const loadedRef = useRef<string | null>(null);
+  const saidRef = useRef(false);   // this item's ending is already recorded
+  const heardRef = useRef(false);  // it has played here: a song only cued up was never skipped
+  const noteEnding = useCallback((leavingFor: string | null, finished = false) => {
+    const ref = loadedRef.current;
+    if (ref == null || saidRef.current || !heardRef.current) return;
+    const { src, id } = decodeRef(ref);
+    const pos = globalPosRef.current;
+    const done = finished || (totalRef.current > 0 && pos >= totalRef.current - 2);
+    // The same song again (a seek, a restart) is not an ending, nor is one never heard.
+    if (src !== 'kouros' || (!done && (pos < 1 || leavingFor === ref))) return;
+    saidRef.current = true;
+    signal({ kind: done ? 'finish' : 'skip', surface: surfaceRef.current, item_ref: id, value: pos * 1000 });
+  }, []);
   const [context, setContext] = useState<string | null>(null);
 
   // ── Crossfade knob (18.5) — same persistence register as shuffle/repeat
@@ -230,6 +250,11 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
       const startIndex = clampIndex(req.startIndex, ids.length);
       if (startIndex < 0) return;   // an empty queue request — nothing to play
 
+      const target = decodeRef(ids[startIndex]);
+      noteEnding(encodeRef(target.src, target.id));
+      saidRef.current = false;
+      heardRef.current = false;
+
       const prevQ = queueRef.current!;
       let q: Queue;
       if (sameItems(prevQ.items, ids)) {
@@ -239,8 +264,10 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
         // its own page says so explicitly).
         q = { ...prevQ, cursor: startIndex };
         if (req.context !== undefined) contextRef.current = req.context || null;
+        if (req.surface) surfaceRef.current = req.surface;
       } else {
         contextRef.current = req.context || null;
+        surfaceRef.current = req.surface ?? req.context?.split('/')[0] ?? 'other';
         // A genuinely new list (a library view asked to play an album/playlist) —
         // rebuild, but carry the USER's standing shuffle/repeat settings forward
         // (they're a player-wide preference, not per-queue) with a fresh shuffle
@@ -360,8 +387,9 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
   const advanceOnEnded = useCallback(() => {
     const q0 = queueRef.current!;
     if (q0.items.length === 0 || q0.cursor < 0) return;
-    if (q0.policy.repeat === 'one') { playIndex(q0.cursor, 0); return; }   // loop the same track
+    if (q0.policy.repeat === 'one') { noteEnding(null, true); playIndex(q0.cursor, 0); return; }   // loop the same track
     const q1 = next(q0);
+    noteEnding(null, true);   // said here: at the end of the queue no request follows
     if (q1.cursor === q0.cursor) return;   // queue exhausted (repeat off, last item) — stay put, stay paused
     playIndex(q1.cursor, 0);
   }, [playIndex]);
@@ -403,6 +431,7 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
     // same list and keeps this policy verbatim, moving only the cursor.
     queueRef.current = { items: [...q.items], cursor: q.cursor, policy: { ...q.policy, shuffleOrder: [...q.policy.shuffleOrder] } };
     contextRef.current = a.context;
+    surfaceRef.current = a.context?.split('/')[0] ?? 'other';
     setQueue(queueRef.current);
     setContext(a.context);
     requestLocalPlay({ trackIds: q.items, startIndex: q.cursor, position: a.position, autoplay: a.autoplay });
@@ -537,6 +566,7 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
   const globalPosRef = useRef(eng.globalPos);
   totalRef.current = eng.total;
   globalPosRef.current = eng.globalPos;
+  loadedRef.current = item?.ref ?? null;
 
   const MINIMUM_MS_PLAYED = 1000;
   /** `forcedCompleted === true` overrides the position-derived completed check — the
@@ -580,6 +610,23 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
     prevPlayingForHistoryRef.current = eng.playing;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eng.playing, item?.ref, flushSession]);
+
+  useEffect(() => { if (eng.playing && !eng.buffering) heardRef.current = true; }, [eng.playing, eng.buffering, eng.globalPos]);
+
+  // Playback that stopped to wait on the network, mid-song. The first load is not a stall.
+  const stalledAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (eng.buffering && eng.playing && globalPosRef.current > 1) { stalledAtRef.current ??= Date.now(); return; }
+    const from = stalledAtRef.current;
+    stalledAtRef.current = null;
+    if (from == null || Date.now() - from < 800) return;
+    const { src, id } = decodeRef(loadedRef.current ?? '');
+    signal({ kind: 'stall', surface: 'player', value: Date.now() - from, ...(src === 'kouros' && id > 0 ? { item_ref: id } : {}) });
+  }, [eng.buffering, eng.playing]);
+  useEffect(() => {
+    // A browser refusing to autoplay is its rule, not a fault.
+    if (eng.error && !eng.error.startsWith('Autoplay blocked')) signal({ kind: 'error', surface: 'player', text: eng.error });
+  }, [eng.error]);
 
   // Page hidden/unload — the 17.4 fix (2026-07-15 integration
   // fix): audio keeps playing while
@@ -646,6 +693,7 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
     const expectedId = expectedRef != null ? decodeRef(expectedRef).id : null;
     const expectedUrl = expectedRef != null ? streamUrlFor(expectedRef, 0) : null;
 
+    noteEnding(null, true);
     flushSession(true);   // close the outgoing track's session as completed (see above)
 
     if (expectedId == null || expectedUrl !== info.url) {
@@ -662,7 +710,7 @@ export function usePlayerEngine(opts: EngineOptions = {}): LocalPlayerApi {
     // Seed the incoming item's session (its own ledger, by its ref).
     sessionRef.current = expectedRef != null ? openSession(expectedRef) : null;
     playIndex(q1.cursor, 0);   // leg 3 — the ordinary path; ends in the backend's ack
-  }, [flushSession, playIndex]);
+  }, [flushSession, noteEnding, playIndex]);
 
   useEffect(() => {
     const b = backendHandleRef.current;

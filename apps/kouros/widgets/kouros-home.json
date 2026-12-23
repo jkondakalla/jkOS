@@ -172,6 +172,117 @@
                 "t": "when",
                 "cond": {
                   "src": "home",
+                  "path": "mixes"
+                },
+                "then": {
+                  "t": "stack",
+                  "gap": 10,
+                  "children": [
+                    {
+                      "t": "row",
+                      "justify": "space-between",
+                      "align": "baseline",
+                      "gap": 12,
+                      "children": [
+                        {
+                          "t": "text",
+                          "text": "Made for you",
+                          "variant": "heading"
+                        },
+                        {
+                          "t": "label",
+                          "text": "NEW EVERY DAY",
+                          "size": "sm"
+                        }
+                      ]
+                    },
+                    {
+                      "t": "rail",
+                      "size": "wide",
+                      "from": {
+                        "src": "home",
+                        "path": "mixes"
+                      },
+                      "item": {
+                        "t": "stack",
+                        "gap": 8,
+                        "children": [
+                          {
+                            "t": "tile",
+                            "images": {
+                              "src": "$",
+                              "path": "tracks"
+                            },
+                            "imagesPath": "cover_url",
+                            "title": {
+                              "src": "$",
+                              "path": "title"
+                            },
+                            "sub": {
+                              "src": "$",
+                              "path": "subtitle"
+                            },
+                            "meta": {
+                              "src": "$",
+                              "path": "meta"
+                            }
+                          },
+                          {
+                            "t": "row",
+                            "gap": 8,
+                            "children": [
+                              {
+                                "t": "button",
+                                "text": "PLAY",
+                                "on": {
+                                  "press": {
+                                    "do": "player.play",
+                                    "with": {
+                                      "tracks": {
+                                        "src": "$",
+                                        "path": "tracks"
+                                      },
+                                      "surface": "mix"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "t": "button",
+                                "text": "MORE…",
+                                "tone": "muted",
+                                "on": {
+                                  "press": {
+                                    "do": "sheet.open",
+                                    "with": {
+                                      "tracks": {
+                                        "src": "$",
+                                        "path": "tracks"
+                                      },
+                                      "title": {
+                                        "src": "$",
+                                        "path": "title"
+                                      },
+                                      "subtitle": {
+                                        "src": "$",
+                                        "path": "subtitle"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "when",
+                "cond": {
+                  "src": "home",
                   "path": "recent"
                 },
                 "then": {
@@ -349,7 +460,8 @@
                                       "tracks": {
                                         "src": "$",
                                         "path": "tracks"
-                                      }
+                                      },
+                                      "surface": "run"
                                     }
                                   }
                                 }
@@ -491,7 +603,8 @@
                               "from": {
                                 "src": "$",
                                 "path": "id"
-                              }
+                              },
+                              "surface": "time_of_day"
                             }
                           }
                         }
@@ -742,6 +855,21 @@
                     }
                   ]
                 }
+              },
+              {
+                "t": "row",
+                "children": [
+                  {
+                    "t": "button",
+                    "text": "YOUR YEAR SO FAR",
+                    "tone": "muted",
+                    "on": {
+                      "press": {
+                        "go": "/recap"
+                      }
+                    }
+                  }
+                ]
               }
             ]
           }

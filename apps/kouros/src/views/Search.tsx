@@ -6,6 +6,7 @@ import TrackRow from '../components/TrackRow';
 import ActionSheet, { type ActionTarget } from '../components/ActionSheet';
 import { useNowPlaying } from '../hooks/useNowPlaying';
 import { requestPlay } from '../player/controller';
+import { signal } from '../signals';
 import {
   listAlbums, listArtists, listTracks,
   type AlbumSummary, type ArtistSummary, type Track,
@@ -75,6 +76,13 @@ export default function Search({ initialQuery }: SearchProps) {
 
   const total = tracks.length + albums.length + artists.length;
 
+  // A search someone stopped at, not every pause in the typing.
+  useEffect(() => {
+    if (!term || loading || error) return;
+    const t = setTimeout(() => signal({ kind: 'search', surface: 'search', text: term, value: total }), 1500);
+    return () => clearTimeout(t);
+  }, [term, loading, error, total]);
+
   return (
     <section className="view-search">
       <div className="kr-searchbox kr-glass kr-glass-thin">
@@ -135,7 +143,7 @@ export default function Search({ initialQuery }: SearchProps) {
                     track={t}
                     showAlbum
                     playing={now.trackId === t.id}
-                    onPlay={() => requestPlay({ trackIds: tracks.map((x) => x.id), startIndex: i })}
+                    onPlay={() => requestPlay({ trackIds: tracks.map((x) => x.id), startIndex: i, surface: 'search' })}
                     onMenu={setMenu}
                   />
                 ))}

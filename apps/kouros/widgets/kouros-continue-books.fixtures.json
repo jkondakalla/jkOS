@@ -108,7 +108,8 @@
       ],
       "fresh_albums": [],
       "library_label": "0 tracks in the library",
-      "coverage_label": null
+      "coverage_label": null,
+      "mixes": []
     }
   },
   "empty": {
@@ -123,7 +124,8 @@
       "continue_books": [],
       "fresh_albums": [],
       "library_label": "0 tracks in the library",
-      "coverage_label": null
+      "coverage_label": null,
+      "mixes": []
     }
   }
 }

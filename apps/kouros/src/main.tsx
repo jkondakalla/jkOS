@@ -1,6 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { watchPage } from './signals'
+
+watchPage()
 
 // The app-shell service worker. BASE_URL already carries the deploy prefix
 // (root-domain prod vs. the /kouros/ staging subpath), so both the registration

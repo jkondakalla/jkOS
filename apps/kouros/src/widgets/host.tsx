@@ -23,6 +23,7 @@ import { AUTH_URL } from '@jkos/auth-client';
 import { useBreakpoint } from '@jkos/ui';
 import { usePlayer, usePlayerSession } from '../player/PlayerProvider';
 import { requestPlay } from '../player/controller';
+import { signal } from '../signals';
 import { startStation } from '../player/station';
 import { bookContext } from '../player/context';
 import { encodeRef } from '../player/sources';
@@ -205,11 +206,17 @@ function useKourosHost(route: Record<string, string>): WidgetHost {
     },
     'devices.open': () => openDevicePicker(),
     'overlay.close': () => closeOverlay(),
-    'player.play': ({ tracks, from, context }) => {
+    'player.play': ({ tracks, from, context, surface }) => {
       const ids = idsOf(tracks);
       if (!ids.length) throw new Error('nothing to play');
       const start = num(from) != null ? Math.max(0, ids.indexOf(num(from)!)) : 0;
-      requestPlay({ trackIds: ids, startIndex: start, ...(typeof context === 'string' && context ? { context } : {}) });
+      const offered = typeof surface === 'string' && surface ? surface : null;
+      if (offered) signal({ kind: 'picked', surface: offered, item_ref: ids[start] });
+      requestPlay({
+        trackIds: ids, startIndex: start,
+        ...(typeof context === 'string' && context ? { context } : {}),
+        ...(offered ? { surface: offered } : {}),
+      });
     },
     'player.book': ({ id, position }) => {
       const book = num(id);
@@ -244,7 +251,7 @@ function useKourosHost(route: Record<string, string>): WidgetHost {
   return useMemo<WidgetHost>(() => ({
     slices,
     authUrl: AUTH_URL,
-    // No KourOS screen reaches an AI app, so the LazurOS kill switch is held CLOSED here
+    // No KourOS screen reaches an AI app, so the AI kill switch is held CLOSED here
     // rather than read: a widget that ever did would draw "AI is off" until this host
     // reads the profile's switch, never run unasked.
     aiEnabled: false,
@@ -265,5 +272,7 @@ export function WidgetPage({ def, params }: { def: WidgetDef; params: Record<str
   const key = JSON.stringify(params);
   const route = useMemo(() => params, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const host = useKourosHost(route);
+  // Suggestions were on screen: what `picked` is measured against.
+  useEffect(() => { if (def.route === '/') signal({ kind: 'shown', surface: 'home' }); }, [def.route]);
   return renderWidget(def, host);
 }

@@ -549,6 +549,335 @@
           "cover_url": "/api/kouros/cover/241",
           "meta": "1991 · 11 tracks"
         }
+      ],
+      "mixes": [
+        {
+          "id": "2026-12-22:1",
+          "title": "Slowcore mix",
+          "subtitle": "Low, Duster, Codeine",
+          "basis": "sound",
+          "length": 8,
+          "fresh": 5,
+          "meta": "8 tracks · 33 min",
+          "tracks": [
+            {
+              "id": 101,
+              "title": "Monkey",
+              "artist": "Low",
+              "album": "The Great Destroyer",
+              "year": 2005,
+              "duration": 241,
+              "genres": [
+                "slowcore"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/101",
+              "fresh": false
+            },
+            {
+              "id": 102,
+              "title": "Pink Frost",
+              "artist": "The Chills",
+              "album": "Kaleidoscope World",
+              "year": 1986,
+              "duration": 236,
+              "genres": [
+                "jangle pop"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/102",
+              "fresh": true
+            },
+            {
+              "id": 103,
+              "title": "Ceremony",
+              "artist": "New Order",
+              "album": "Substance",
+              "year": 1987,
+              "duration": 264,
+              "genres": [
+                "post-punk"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/103",
+              "fresh": true
+            },
+            {
+              "id": 104,
+              "title": "Blue Light",
+              "artist": "Mazzy Star",
+              "album": "So Tonight That I Might See",
+              "year": 1993,
+              "duration": 307,
+              "genres": [
+                "dream pop"
+              ],
+              "has_cover": false,
+              "cover_url": null,
+              "fresh": false
+            },
+            {
+              "id": 105,
+              "title": "Harvest Moon",
+              "artist": "Neil Young",
+              "album": "Harvest Moon",
+              "year": 1992,
+              "duration": 303,
+              "genres": [
+                "folk rock"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/105",
+              "fresh": true
+            },
+            {
+              "id": 106,
+              "title": "Teen Age Riot",
+              "artist": "Sonic Youth",
+              "album": "Daydream Nation",
+              "year": 1988,
+              "duration": 417,
+              "genres": [
+                "noise rock"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/106",
+              "fresh": true
+            },
+            {
+              "id": 107,
+              "title": "Strange",
+              "artist": "Galaxie 500",
+              "album": "On Fire",
+              "year": 1989,
+              "duration": 201,
+              "genres": [
+                "dream pop"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/107",
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "id": "2026-12-22:2",
+          "title": "Post-punk mix",
+          "subtitle": "New Order, Geese, Wire",
+          "basis": "sound",
+          "length": 8,
+          "fresh": 5,
+          "meta": "8 tracks · 33 min",
+          "tracks": [
+            {
+              "id": 103,
+              "title": "Ceremony",
+              "artist": "New Order",
+              "album": "Substance",
+              "year": 1987,
+              "duration": 264,
+              "genres": [
+                "post-punk"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/103",
+              "fresh": false
+            },
+            {
+              "id": 104,
+              "title": "Blue Light",
+              "artist": "Mazzy Star",
+              "album": "So Tonight That I Might See",
+              "year": 1993,
+              "duration": 307,
+              "genres": [
+                "dream pop"
+              ],
+              "has_cover": false,
+              "cover_url": null,
+              "fresh": true
+            },
+            {
+              "id": 105,
+              "title": "Harvest Moon",
+              "artist": "Neil Young",
+              "album": "Harvest Moon",
+              "year": 1992,
+              "duration": 303,
+              "genres": [
+                "folk rock"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/105",
+              "fresh": true
+            },
+            {
+              "id": 106,
+              "title": "Teen Age Riot",
+              "artist": "Sonic Youth",
+              "album": "Daydream Nation",
+              "year": 1988,
+              "duration": 417,
+              "genres": [
+                "noise rock"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/106",
+              "fresh": false
+            },
+            {
+              "id": 107,
+              "title": "Strange",
+              "artist": "Galaxie 500",
+              "album": "On Fire",
+              "year": 1989,
+              "duration": 201,
+              "genres": [
+                "dream pop"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/107",
+              "fresh": true
+            },
+            {
+              "id": 101,
+              "title": "Monkey",
+              "artist": "Low",
+              "album": "The Great Destroyer",
+              "year": 2005,
+              "duration": 241,
+              "genres": [
+                "slowcore"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/101",
+              "fresh": true
+            },
+            {
+              "id": 102,
+              "title": "Pink Frost",
+              "artist": "The Chills",
+              "album": "Kaleidoscope World",
+              "year": 1986,
+              "duration": 236,
+              "genres": [
+                "jangle pop"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/102",
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "id": "2026-12-22:3",
+          "title": "Ambient mix",
+          "subtitle": "Grouper, Stars of the Lid, Julianna Barwick",
+          "basis": "sound",
+          "length": 8,
+          "fresh": 5,
+          "meta": "8 tracks · 33 min",
+          "tracks": [
+            {
+              "id": 105,
+              "title": "Harvest Moon",
+              "artist": "Neil Young",
+              "album": "Harvest Moon",
+              "year": 1992,
+              "duration": 303,
+              "genres": [
+                "folk rock"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/105",
+              "fresh": false
+            },
+            {
+              "id": 106,
+              "title": "Teen Age Riot",
+              "artist": "Sonic Youth",
+              "album": "Daydream Nation",
+              "year": 1988,
+              "duration": 417,
+              "genres": [
+                "noise rock"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/106",
+              "fresh": true
+            },
+            {
+              "id": 107,
+              "title": "Strange",
+              "artist": "Galaxie 500",
+              "album": "On Fire",
+              "year": 1989,
+              "duration": 201,
+              "genres": [
+                "dream pop"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/107",
+              "fresh": true
+            },
+            {
+              "id": 101,
+              "title": "Monkey",
+              "artist": "Low",
+              "album": "The Great Destroyer",
+              "year": 2005,
+              "duration": 241,
+              "genres": [
+                "slowcore"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/101",
+              "fresh": false
+            },
+            {
+              "id": 102,
+              "title": "Pink Frost",
+              "artist": "The Chills",
+              "album": "Kaleidoscope World",
+              "year": 1986,
+              "duration": 236,
+              "genres": [
+                "jangle pop"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/102",
+              "fresh": true
+            },
+            {
+              "id": 103,
+              "title": "Ceremony",
+              "artist": "New Order",
+              "album": "Substance",
+              "year": 1987,
+              "duration": 264,
+              "genres": [
+                "post-punk"
+              ],
+              "has_cover": true,
+              "cover_url": "/api/kouros/cover/103",
+              "fresh": true
+            },
+            {
+              "id": 104,
+              "title": "Blue Light",
+              "artist": "Mazzy Star",
+              "album": "So Tonight That I Might See",
+              "year": 1993,
+              "duration": 307,
+              "genres": [
+                "dream pop"
+              ],
+              "has_cover": false,
+              "cover_url": null,
+              "fresh": false
+            }
+          ]
+        }
       ]
     },
     "$slices": {
@@ -593,7 +922,8 @@
       "deep_in": [],
       "recent": [],
       "continue_books": [],
-      "fresh_albums": []
+      "fresh_albums": [],
+      "mixes": []
     },
     "$slices": {
       "player": {

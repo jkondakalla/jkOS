@@ -22,4 +22,21 @@ function count(n, singular, plural = `${singular}s`) {
   return `${Number(n || 0).toLocaleString('en-US')} ${n === 1 ? singular : plural}`;
 }
 
-module.exports = { span, count };
+/** Store tags come in the store's language; these are the ones this library's stores use. */
+const GENRES = {
+  'alternatif et indé': 'Alternative', 'indé': 'Indie', 'électronique': 'Electronic', 'musique électronique': 'Electronic',
+  'électronique ou concrète': 'Electronic', 'electro': 'Electro', 'classique': 'Classical', 'opéra': 'Opera',
+  'film': 'Soundtrack', 'films': 'Soundtrack', 'film scores': 'Soundtrack', 'bandes originales de films': 'Soundtrack',
+  'séries tv': 'TV soundtrack', 'jeux vidéo': 'Game soundtrack', 'games': 'Game soundtrack', 'musiques du monde': 'World',
+  'rock progressif': 'Progressive rock', 'punk - new wave': 'Punk', 'amérique latine': 'Latin', 'brésil': 'Brazilian',
+  'asie': 'Asian', 'asian music': 'Asian', 'japon': 'Japanese', 'corée': 'Korean', 'afrique': 'African', 'african music': 'African',
+  'allemagne': 'German', 'italie': 'Italian', 'musique indienne': 'Indian', 'chanson française': 'French chanson',
+  'ambiance': 'Ambient', 'jazz vocal': 'Vocal jazz', 'jazz contemporain': 'Contemporary jazz', 'jazz fusion & jazz rock': 'Jazz fusion',
+  'musique de chambre': 'Chamber', 'piano solo': 'Solo piano', 'musique minimaliste': 'Minimalist', 'musiques de noël': 'Christmas',
+  'musique chorale (pour chœur)': 'Choral', 'musique vocale (profane et sacrée)': 'Vocal', 'enfants': 'Kids', 'humour': 'Comedy',
+  // Shelf labels, not sounds.
+  'divers': '', 'diction': '', 'europe': '',
+};
+const genreName = (g) => { const k = String(g || '').trim(); return GENRES[k.toLowerCase()] ?? k; };
+
+module.exports = { genreName, span, count };

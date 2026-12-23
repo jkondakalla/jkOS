@@ -19,6 +19,8 @@
 const { contentKeyFromTags } = require('./vectors');
 const { trackCoverUrl } = require('../art');
 const { NFEAT, FEATURE_NAMES, ORIGIN, ORIGIN_NAMES } = require('./space');
+const { leaning, dislikes } = require('./taste');
+const { interestsOf, fitTo } = require('./rank');
 
 /* ── small helpers ─────────────────────────────────────────────────────────── */
 
@@ -177,11 +179,33 @@ function similar(space, trackId, { k = 24, perArtist = 2, perAlbum = 2 } = {}) {
   };
 }
 
+/** A station is about its seed first; `fit` (rank.js) decides among what sounds like it, and
+ *  what this listener plays in general settles the rest. */
+const FIT = 0.25;
+const PERSONAL = 0.75;
+/** Only this many of the closest in sound are weighed at all: a station never leaves its seed. */
+const SHORTLIST = 4000;
+
+/** How well a row fits everything this listener plays; 0 for all when there is no telling. */
+function personal(space, taste) {
+  const rows = [];
+  if (space.dim) for (const [id, p] of taste?.plays || []) {
+    const i = space.index.get(id);
+    if (i != null) rows.push({ i, w: p.weight });
+  }
+  const interests = interestsOf(space, rows).sort((a, b) => b.w - a.w).slice(0, 60);
+  return interests.length >= 4 ? fitTo(space, interests) : () => 0;
+}
+
 /* ── radio ────────────────────────────────────────────────────────────────────
    A station around one or more seeds. The query is the seeds' CENTROID rather
    than each seed in turn, so "play a station from these three tracks" means the
-   place between them, not a shuffle of three separate stations. */
-function radio(space, seedIds, { k = 60, perArtist = 2, perAlbum = 1 } = {}) {
+   place between them, not a shuffle of three separate stations.
+
+   `taste` (taste.js) nudges the ORDER toward what this listener finishes and away from what
+   they skip, and leaves out what they clearly do not want. The score on the wire stays the
+   similarity: it says how alike two songs are, not how much someone likes one. */
+function radio(space, seedIds, { k = 60, perArtist = 2, perAlbum = 1, taste = null } = {}) {
   const seeds = seedIds.map((id) => space.index.get(id)).filter((i) => i != null);
   if (!seeds.length) return { basis: 'none', results: [] };
 
@@ -204,17 +228,28 @@ function radio(space, seedIds, { k = 60, perArtist = 2, perAlbum = 1 } = {}) {
 
   const seedSet = new Set(seeds);
   const seenKeys = new Set(seeds.map((i) => contentKeyAt(space, i)));
-  const scored = [];
+  // One step of taste is one stranger-spread, whichever scale the cosines are on.
+  const unit = space.calibration ? space.calibration.strangerSpread : 0.1;
+  const lean = leaning(space, taste, unit);
+  const fit = fitTo(space, interestsOf(space, usable.map((i) => ({ i, w: 1 }))));
+  const yours = personal(space, taste);
+  const unwanted = dislikes(space, taste);
+  const near = [];
   for (let i = 0; i < space.n; i++) {
-    if (seedSet.has(i) || origin[i] === ORIGIN.NONE) continue;
-    scored.push([i, dot(matrix, dim, i, q)]);
+    if (!seedSet.has(i) && origin[i] !== ORIGIN.NONE) near.push([i, dot(matrix, dim, i, q)]);
+  }
+  const sims = new Map(near.sort((a, b) => b[1] - a[1]).slice(0, SHORTLIST));
+  const scored = [];
+  for (const [i, sim] of sims) {
+    const adj = lean(i);
+    if (adj != null) scored.push([i, sim + FIT * fit(i) + PERSONAL * yours(i) + adj - unit * unwanted(i)]);
   }
   scored.sort((a, b) => b[1] - a[1]);
   const rows = diversify(space, scored, { k, perArtist, perAlbum, seenKeys });
   return {
     basis: 'embedding',
     calibrated: !!space.calibration,
-    results: rows.map(([i, s]) => present(space, i, { score: round(standardise(space, s)), basis: ORIGIN_NAMES[origin[i]] })),
+    results: rows.map(([i]) => present(space, i, { score: round(standardise(space, sims.get(i))), basis: ORIGIN_NAMES[origin[i]] })),
   };
 }
 
@@ -308,4 +343,4 @@ function makeRun(space, { seedId, length = 14, arc = 'rise', cohesion = 1.0,
 
 function round(x) { return Math.round(x * 1000) / 1000; }
 
-module.exports = { similar, radio, makeRun, metadataAffinity, diversify, present, contentKeyAt, ARCS, round, dot, featureOf, standardise, UNIFORM_SD };
+module.exports = { similar, radio, personal, makeRun, metadataAffinity, diversify, present, contentKeyAt, ARCS, round, dot, featureOf, standardise, UNIFORM_SD };

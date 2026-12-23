@@ -23,6 +23,7 @@ import { OfflineSettings } from './books/offline'
 import { PlayerProvider } from './player/PlayerProvider'
 import MiniPlayer from './player/MiniPlayer'
 import DevicePicker from './components/DevicePicker'
+import { SignalsNotice, SignalsSettings } from './components/SignalsPanel'
 import { WidgetPage, pageAt } from './widgets/host'
 import { WidgetHostProvider } from './widgets/WidgetHostProvider'
 
@@ -61,8 +62,8 @@ export default function App() {
          trade than one scoped stylesheet rule. The per-view headers below it are
          therefore CONTEXTUAL only — they never repeat the app's name. */
       className="kr-shell"
-      /* Downloaded audiobooks — the storage panel. */
-      settingsExtra={<OfflineSettings />}
+      /* Downloaded audiobooks, and what is recorded about how you listen. */
+      settingsExtra={<><OfflineSettings /><SignalsSettings /></>}
     >
       <Content />
     </AppShell>
@@ -112,6 +113,7 @@ function Content() {
           ) : (
             <>
               <main className="kr-main jk-ink-in">
+                <SignalsNotice />
                 {page ? (
                   <WidgetPage key={page.def.id} def={page.def} params={page.params} />
                 ) : route.view === 'artist' && route.artist != null ? (

@@ -40,6 +40,10 @@ const { createMatchRouter, runEnrichmentSweep } = require('./src/books/match'); 
 const { createSessionStore, SESSION_DDL, DEVICES_DDL, addSleepColumns } = require('./src/session/store');
 const { createSessionRouter } = require('./src/session/routes');
 const { createHub } = require('./src/session/hub');
+// What someone skips, picks and searches for, and what went wrong — with its own off switch.
+const { createSignalStore, DDL: SIGNALS_DDL } = require('./src/signals/store');
+const { createSignalsRouter } = require('./src/signals/routes');
+const { MIXES_DDL } = require('./src/discover/mixes');
 
 /* ── Env ───────────────────────────────────────────────────────────────── */
 const PORT       = process.env.PORT       || 3011;
@@ -406,6 +410,8 @@ const MIGRATIONS = [
   /* The output's sleep timer, so a remote shows it counting down rather than "off".
      Additive; a fresh database already has the columns (migration 12's precedent). */
   { id: 15, name: 'session_sleep',            up(d) { addSleepColumns(d); } },
+  /* The signal ledger, its switch, its daily totals, and today's mixes. New tables only. */
+  { id: 16, name: 'create_signals',           up(d) { d.exec(SIGNALS_DDL); d.exec(MIXES_DDL); } },
 ];
 
 function runMigrations() {
@@ -507,6 +513,10 @@ RATINGS.mount(app, db);
    suite shape. Distinct from HISTORY's list route above, which serves this app's own
    columns to its own frontend; this answers a question asked of four apps at once. */
 ACTIVITY.mount(app, db);
+
+/* How people listen, and what broke: /api/signals (src/signals/store.js for the rules the
+   database itself holds). */
+app.use(createSignalsRouter({ store: createSignalStore(db), dataset: DATASETS.datasets.find((d) => d.id === 'signals') }));
 
 /* ── Audiobooks ─────────────────────────────────────────────────────────────
    The catalog read, the per-user progress/bookmarks/ledger, the iTunes META read and

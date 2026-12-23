@@ -17,10 +17,13 @@
 // fewer opinions, and every rail states its own basis so the UI never implies
 // otherwise.
 const { NFEAT, FEATURE_NAMES, ORIGIN } = require('./space');
-const { present, diversify, round } = require('./queries');
-const { makeRun } = require('./queries');
+const { zonedParts } = require('@jkos/weave/server');
+const { present, diversify, round, makeRun, personal } = require('./queries');
+const { rng } = require('./mixes');
 const { trackCoverUrl } = require('../art');
 const { span, count } = require('./labels');
+const { leaning } = require('./taste');
+const { isSong } = require('./rank');
 
 /* ── time of day ──────────────────────────────────────────────────────────────
    Targets in the readable feature space (all 0–1 percentile ranks). These are
@@ -63,33 +66,65 @@ function slotForHour(h) {
   return 'working';
 }
 
-function timeOfDay(space, { hour, k = 18 } = {}) {
+/** Plays in this slot that outweigh half of the slot's own target. */
+const HABIT = 20;
+/** What fitting this listener's music is worth against fitting the hour. */
+const YOURS = 0.5;
+
+/** The slot's target, moved toward what this listener really plays at that time of day. */
+function targetFor(space, key, history, zone) {
+  const target = { ...SLOTS[key].target };
+  const mine = [];
+  for (const h of history) {
+    const i = trackIndexOf(space, h.item_ref), at = Date.parse(h.started_at);
+    if (i == null || space.origin[i] === ORIGIN.NONE || !Number.isFinite(at)) continue;
+    if (!h.completed && (h.ms_played || 0) < 30_000) continue;
+    if (slotForHour(zonedParts(new Date(at), zone).hour) === key) mine.push(i);
+  }
+  for (const f of Object.keys(target)) {
+    const j = FEATURE_NAMES.indexOf(f);
+    let sum = HABIT * target[f];
+    for (const i of mine) sum += space.features[i * NFEAT + j];
+    target[f] = sum / (HABIT + mine.length);
+  }
+  return target;
+}
+
+function timeOfDay(space, { hour, k = 18, taste = null, history = [], zone = 'UTC', day = '', userId = '' } = {}) {
+  const lean = leaning(space, taste, 0.1);   // fit runs 0..1; a tenth of it is one step
   const key = slotForHour(hour);
   const slot = SLOTS[key];
 
   if (space.features) {
+    const target = targetFor(space, key, history, zone), yours = personal(space, taste);
     const idx = {};
-    for (const f of Object.keys(slot.target)) {
+    for (const f of Object.keys(target)) {
       const j = FEATURE_NAMES.indexOf(f);
       if (j >= 0) idx[f] = j;
     }
     const scored = [];
     for (let i = 0; i < space.n; i++) {
-      if (space.origin[i] === ORIGIN.NONE) continue;   // no features ⇒ no opinion
+      if (space.origin[i] === ORIGIN.NONE || !isSong(space, i)) continue;   // no features ⇒ no opinion
       let d2 = 0, terms = 0;
       for (const [f, j] of Object.entries(idx)) {
-        const diff = space.features[i * NFEAT + j] - slot.target[f];
+        const diff = space.features[i * NFEAT + j] - target[f];
         d2 += diff * diff; terms++;
       }
       if (!terms) continue;
-      scored.push([i, -Math.sqrt(d2 / terms)]);
+      const adj = lean(i);
+      if (adj == null) continue;
+      scored.push([i, -Math.sqrt(d2 / terms) + YOURS * yours(i) + adj, 1 - Math.sqrt(d2 / terms)]);
     }
     if (scored.length >= k) {
       scored.sort((a, b) => b[1] - a[1]);
-      const rows = diversify(space, scored, { k, perArtist: 2, perAlbum: 1 });
+      // The day picks from the best few times over, so each morning is another morning.
+      const fits = new Map(scored.slice(0, 40 * k).map(([i, , fit]) => [i, fit])), random = rng(`${userId}:${day}:${key}`);
+      const rows = diversify(space, scored, { k: 4 * k, perArtist: 2, perAlbum: 1 })
+        .map(([i], rank) => [i, Math.pow(random(), Math.exp(rank / (1.5 * k)))])
+        .sort((a, b) => b[1] - a[1]).slice(0, k);
       return {
         slot: key, label: slot.label, basis: 'features',
-        results: rows.map(([i, s]) => present(space, i, { fit: round(1 + s) })),
+        results: rows.map(([i]) => present(space, i, { fit: round(fits.get(i) ?? 0) })),
       };
     }
   }

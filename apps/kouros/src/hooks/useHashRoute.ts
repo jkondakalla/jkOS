@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 //   '#/playlist/<id>'                → one playlist's tracks (18.6)
 //   '#/browse'                       → the library: albums / artists
 //   '#/map'                          → the vibe map
+//   '#/recap'                        → your year in listening
 //   '#/now'                          → Now Playing, full-screen
 //   '#/queue'                        → the queue / up-next editor
 //
@@ -32,7 +33,7 @@ import { useEffect, useState } from 'react';
 
 export type View =
   | 'home' | 'browse' | 'artists' | 'artist' | 'album' | 'search'
-  | 'playlists' | 'playlist' | 'map' | 'now' | 'queue'
+  | 'playlists' | 'playlist' | 'map' | 'now' | 'queue' | 'recap'
   /** Audiobooks — the shelf and a book's detail. */
   | 'books' | 'book';
 
@@ -98,6 +99,7 @@ function parseView(hash: string): Omit<HashRoute, 'path'> {
   }
   if (path === '/books') return { view: 'books', artist: null, album: null, query, playlistId: null, bookId: null };
   if (path === '/browse') return { view: 'browse', artist: null, album: null, query, playlistId: null, bookId: null };
+  if (path === '/recap') return { view: 'recap', artist: null, album: null, query, playlistId: null, bookId: null };
   if (path === '/map') return { view: 'map', artist: null, album: null, query, playlistId: null, bookId: null };
   if (path === '/now') return { view: 'now', artist: null, album: null, query, playlistId: null, bookId: null };
   if (path === '/queue') return { view: 'queue', artist: null, album: null, query, playlistId: null, bookId: null };

@@ -829,6 +829,7 @@ try {
     post('/api/progress', { book_ref: books[0]?.id, position: 5, duration: 120, finished: false }),
     post('/api/bookmarks', { book_ref: books[0]?.id, position: 5, title: 'Here' }),
     post('/api/book_history', { item_ref: books[0]?.id, started_at: at, ms_played: 1000, completed: false }),
+    post('/api/signals', { events: [{ kind: 'finish', surface: 'album', item_ref: track.id, value: 1000, text: 'sweep' }] }),
   ]);
   ok(seeded.every((r) => r.status === 201), `sweep: one row seeded in each per-user collection (got ${seeded.map((r) => r.status)})`);
   const { DATASETS } = require('../discovery.js');

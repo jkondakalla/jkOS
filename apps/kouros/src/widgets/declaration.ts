@@ -135,6 +135,7 @@ export const KOUROS_ACTIONS = {
       { name: 'tracks', type: 'json', required: true, label: 'Tracks (rows with an id, or ids), in order' },
       { name: 'from', type: 'number', label: 'The id to start at (default: the first)' },
       { name: 'context', type: 'string', label: 'Where it is played from (a KourOS route)' },
+      { name: 'surface', type: 'string', label: 'The suggestion it came from ("mix", "run"), so taking it is remembered' },
     ],
   },
   'player.book': {

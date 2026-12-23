@@ -55,7 +55,8 @@
         }
       ],
       "continue_books": [],
-      "fresh_albums": []
+      "fresh_albums": [],
+      "mixes": []
     }
   },
   "empty": {
@@ -70,7 +71,8 @@
       "deep_in": [],
       "recent": [],
       "continue_books": [],
-      "fresh_albums": []
+      "fresh_albums": [],
+      "mixes": []
     }
   }
 }

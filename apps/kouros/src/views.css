@@ -416,7 +416,6 @@
 @media (min-width: 1024px) {
   .kr-app.is-overlay .hud-w-page { max-width: 560px; margin: 0 auto; }
 }
-}
 
 /* ── Queue ────────────────────────────────────────────────────────────────── */
 .kr-queue {

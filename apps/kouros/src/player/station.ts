@@ -8,11 +8,13 @@
 import { radioFrom } from '../api';
 import { stationContext } from './context';
 import { requestPlay } from './controller';
+import { signal } from '../signals';
 
 /** Build a station around `seedId` and play it: the seed first, then its radio.
  *  Resolves true when it started. A failed build is non-fatal — whatever was
  *  playing keeps playing — and resolves false. */
 export async function startStation(seedId: number, k = 60): Promise<boolean> {
+  signal({ kind: 'picked', surface: 'station', item_ref: seedId });
   try {
     const r = await radioFrom([seedId], k);
     const ids = r.results.map((t) => t.id).filter((id) => id !== seedId);

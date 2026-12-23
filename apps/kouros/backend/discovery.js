@@ -16,6 +16,7 @@ const { resourceKey } = require('@jkos/suite-manifest');
 const { defineCollection } = require('@jkos/weave/collection');
 const { defineActivity, canonicalTime, extRef, checkExtRefDoc, extRefFieldDoc, idempotencyBodyField } = require('@jkos/weave/activity'); // D6/D7: the activity contract + ext_ref schemes (lean subpath — this file is imported as DATA by the prober)
 const { COMMAND_OPS } = require('./src/session/validate');   // pure data + pure functions — safe to require as DATA
+const { KINDS: SIGNAL_KINDS, MAX_BATCH: SIGNAL_BATCH } = require('./src/signals/vocabulary');   // pure data
 const { defineConnector } = require('@jkos/weave/connector');   // META, the iTunes audiobook metadata connector below
 
 /** The `tracks` catalog's invalidation bus key — the scanner (src/library/scan.js)
@@ -61,7 +62,7 @@ if (extRefsErr) throw new Error(`kouros ext_ref schemes: ${extRefsErr}`);
  *  (TRAPS.md § SQLite). UNIQUE(user_id, book_ref) + an upsert trigger ship with the
  *  table (server.js), from day one. */
 const PROGRESS = defineCollection({
-  app: 'kouros', id: 'progress', label: 'Audiobook progress', noun: 'Progress',
+  app: 'kouros', id: 'progress', ai: false, label: 'Audiobook progress', noun: 'Progress',
   scoped: true,
   fields: [
     { name: 'book_ref',    type: 'ref',     label: 'Book',                    ref: 'kouros.books', required: true },
@@ -117,7 +118,7 @@ const PLAYLISTS = defineCollection({
    capability and no PATCH/DELETE route AT ALL (not auth-denied — not wired; falls
    through to server.js's /api/* 404 catch-all). */
 const HISTORY = defineCollection({
-  app: 'kouros', id: 'history', label: 'Play history',
+  app: 'kouros', id: 'history', ai: false, label: 'Play history',
   scoped: true, only: ['create'],
   fields: [
     { name: 'item_ref',   type: 'ref',     label: 'Track',                          ref: 'kouros.tracks', required: true },
@@ -143,7 +144,7 @@ const HISTORY = defineCollection({
  *  every GUI/AI composer snap a ref to the table it names. The activity read below
  *  answers for both ledgers in one list. */
 const BOOK_HISTORY = defineCollection({
-  app: 'kouros', id: 'book_history', label: 'Audiobook listening history',
+  app: 'kouros', id: 'book_history', ai: false, label: 'Audiobook listening history',
   scoped: true, only: ['create'],
   fields: [
     { name: 'item_ref',   type: 'ref',     label: 'Book',                          ref: 'kouros.books', required: true },
@@ -340,7 +341,7 @@ const SESSION_DATASET = {
 const SESSION_CAPABILITIES = [
   {
     // Idempotent by construction: the same deviceId upserts the same row.
-    id: 'registerSessionDevice', label: 'Register this device for the listening session', method: 'POST', path: '/session/devices',
+    id: 'registerSessionDevice', ai: false, label: 'Register this device for the listening session', method: 'POST', path: '/session/devices',
     body: [
       DEVICE_ID_FIELD,
       { name: 'name', type: 'string', label: 'Display name (kept if already renamed)', required: true, max: 60 },
@@ -374,7 +375,7 @@ const SESSION_CAPABILITIES = [
   },
   {
     // Idempotent by construction: a report REPLACES the session's facts.
-    id: 'reportSessionState', label: 'Report what the output is doing', method: 'POST', path: '/session/state',
+    id: 'reportSessionState', ai: false, label: 'Report what the output is doing', method: 'POST', path: '/session/state',
     body: [
       DEVICE_ID_FIELD,
       { name: 'queue', type: 'json', label: 'The queue, exactly as the player holds it', required: true, schema: QUEUE_SCHEMA },
@@ -427,6 +428,45 @@ const SESSION_CAPABILITIES = [
     doc: 'Makes an ONLINE device the output. The old output is told to release (pause, drop its '
       + 'audio); the new one to take over at the position the music has reached now — '
       + 'extrapolated from the last report, so a hand-off loses at most that report\'s staleness.',
+  },
+];
+
+/* ── Signals: how someone listens, and what went wrong ─────────────────────────────
+   `history` says what was played; this says how it went. Never on the ORDECK rail and never
+   an assistant's to write (`ai: false`). src/signals/store.js holds the rules. */
+const SIGNALS_KEY = resourceKey('kouros', 'signals');
+const SIGNAL_FIELDS = [
+  { name: 'kind',     type: 'enum',   enum: SIGNAL_KINDS, label: 'What happened' },
+  { name: 'surface',  type: 'string', label: 'Where: a rail, a page, or an API path without its ids or query' },
+  { name: 'item_ref', type: 'ref',    ref: 'kouros.tracks', label: 'The track, when there is one' },
+  { name: 'value',    type: 'number', label: 'skip/stall/slow: milliseconds · search: results · error: HTTP status' },
+  { name: 'text',     type: 'string', label: 'search: the words · crash: the message' },
+];
+const SETTINGS_FIELDS = [
+  { name: 'recording',   type: 'boolean', label: 'On unless the person turned it off' },
+  { name: 'noticed_at',  type: 'string',  label: 'When they answered the notice (null: not yet)' },
+  { name: 'kept_months', type: 'number',  label: 'How long details are kept' },
+];
+const SIGNAL_CAPABILITIES = [
+  {
+    id: 'recordSignals', ai: false, label: 'Record what happened while listening', method: 'POST', path: '/signals',
+    body: [{ name: 'events', type: 'json', required: true, label: `1 to ${SIGNAL_BATCH} events`, item: SIGNAL_FIELDS }],
+    returns: [
+      { name: 'recorded',  type: 'number',  label: 'How many were kept (0 when recording is off)' },
+      { name: 'recording', type: 'boolean', label: 'Whether recording is on: false means stop sending' },
+    ],
+    invalidates: [SIGNALS_KEY], scopes: ['kouros:write'],
+    doc: 'Append-only. The server stamps the time. Nothing is kept for someone who turned recording off.',
+  },
+  {
+    id: 'setSignalRecording', ai: false, label: 'Turn listening signals on or off', method: 'PATCH', path: '/signals/settings',
+    body: [{ name: 'recording', type: 'boolean', required: true }],
+    returns: SETTINGS_FIELDS, invalidates: [SIGNALS_KEY], scopes: ['kouros:write'],
+  },
+  {
+    id: 'eraseSignals', ai: false, label: 'Delete your listening signals', method: 'DELETE', path: '/signals', body: [],
+    returns: [{ name: 'deleted', type: 'number' }], invalidates: [SIGNALS_KEY], scopes: ['kouros:write'],
+    doc: "The caller's own signals and the mixes built from them, at once and for good. Play history stays.",
   },
 ];
 
@@ -507,6 +547,7 @@ const CAPABILITIES = {
     ...BOOKMARKS.capabilities,
     ...BOOK_HISTORY.capabilities,   // createBookHistory only — append-only like HISTORY
     ...SESSION_CAPABILITIES,
+    ...SIGNAL_CAPABILITIES,
   ],
 };
 
@@ -879,6 +920,16 @@ const DISCOVER_DATASETS = [
         { name: 'basis',   type: 'enum', enum: ['features', 'genre'], label: 'Matched by sound, or (no embeddings) by genre' },
         { name: 'results', type: 'json', label: 'Best fit first', item: [...HIT, { name: 'fit', type: 'number', label: 'How well it matches the slot' }] },
       ] },
+      { name: 'mixes',          type: 'json', label: "Today's mixes: one per major group in what you listen to ([]: too little history)", item: [
+        { name: 'id', type: 'string', label: '"<day>:<n>"' },
+        { name: 'title', type: 'string', label: '"Indie rock mix"' },
+        { name: 'subtitle', type: 'string', label: 'Who the group is: "Low, Duster, Codeine"' },
+        { name: 'basis', type: 'enum', enum: ['sound', 'genre'], label: 'Grouped by sound, or (no embeddings) by genre' },
+        { name: 'length', type: 'number', label: 'Tracks' },
+        { name: 'fresh', type: 'number', label: 'How many you have not played lately, or at all' },
+        { name: 'meta', type: 'string', label: '"30 tracks · 1 hr 52 min"' },
+        { name: 'tracks', type: 'json', label: 'In play order', item: [...HIT, { name: 'fresh', type: 'boolean' }] },
+      ] },
       { name: 'runs',           type: 'json', label: 'Sequenced sets from recent listening (ALGORITHMS.md)', item: [
         { name: 'id',       type: 'string', label: '"<arc>:<seed id>"' },
         { name: 'title',    type: 'string' },
@@ -935,6 +986,67 @@ const DISCOVER_DATASETS = [
   },
 ];
 
+const SIGNAL_DATASETS = [
+  {
+    app: 'kouros', id: 'signals', label: 'Your listening signals', path: '/signals', invalidates: [SIGNALS_KEY],
+    filters: [
+      { name: 'kind',  type: 'enum',   enum: SIGNAL_KINDS, column: 'kind', op: 'eq' },
+      { name: 'since', type: 'string', label: 'After this instant', column: 'at', op: 'gt' },
+    ],
+    item: [{ name: 'id', type: 'number' }, { name: 'at', type: 'string' }, ...SIGNAL_FIELDS],
+  },
+  {
+    app: 'kouros', id: 'signalSettings', label: 'Whether listening signals are recorded', path: '/signals/settings',
+    cardinality: 'one', filters: [], invalidates: [SIGNALS_KEY], item: SETTINGS_FIELDS,
+  },
+  {
+    app: 'kouros', id: 'signalExport', label: 'Everything KourOS recorded about you', path: '/signals/export',
+    cardinality: 'one', filters: [],
+    item: [
+      { name: 'exported_at', type: 'string' },
+      { name: 'settings', type: 'json', item: SETTINGS_FIELDS },
+      { name: 'signals', type: 'json', schema: 'kouros.signals' },
+      { name: 'history', type: 'json', label: 'Plays, with the names of what was played', schema: 'kouros.history' },
+      { name: 'book_history', type: 'json', schema: 'kouros.book_history' },
+    ],
+  },
+  {
+    app: 'kouros', id: 'signalTotals', label: 'Listening signals, totals only (admin)', path: '/signals/totals',
+    description: 'A day, a kind and a place. A group of fewer than three people says that it exists and nothing else.',
+    filters: [{ name: 'month', type: 'string', label: 'YYYY-MM (default: this month, UTC)', computed: true }],
+    item: [
+      { name: 'day', type: 'string' }, { name: 'kind', type: 'enum', enum: SIGNAL_KINDS }, { name: 'surface', type: 'string' },
+      { name: 'events', type: 'number', label: 'null when hidden' }, { name: 'people', type: 'number', label: 'null when hidden' },
+      { name: 'hidden', type: 'boolean', label: 'Too few people to show' },
+    ],
+  },
+];
+
+/* ── Your year ───────────────────────────────────────────────────────────────────── */
+const TOP = (label) => ({ type: 'json', label, item: [
+  { name: 'rank', type: 'number' }, { name: 'title', type: 'string' }, { name: 'sub', type: 'string' },
+  { name: 'meta', type: 'string', label: '"12 hr 4 min"' }, COVER_URL,
+] });
+const RECAP_DATASET = {
+  app: 'kouros', id: 'recap', label: 'Your year in listening', path: '/recap', cardinality: 'one',
+  filters: [{ name: 'year', type: 'number', label: 'Default: this year', computed: true }],
+  item: [
+    { name: 'year', type: 'number' }, { name: 'empty', type: 'boolean', label: 'Nothing played that year' },
+    { name: 'title', type: 'string', label: '"Your 2026"' },
+    { name: 'minutes', type: 'number' }, { name: 'time_label', type: 'string', label: '"212 hr 30 min"' },
+    { name: 'music_label', type: 'string' }, { name: 'books_label', type: 'string' },
+    { name: 'days', type: 'number', label: 'Days with any listening' },
+    { name: 'streak', type: 'number', label: 'Longest run of days' }, { name: 'streak_label', type: 'string', label: '"14 days"' },
+    { name: 'artists', type: 'number' }, { name: 'albums', type: 'number' }, { name: 'tracks', type: 'number' },
+    { name: 'width_label', type: 'string', label: '"84 artists · 120 albums · 900 songs"' },
+    { name: 'top_albums_share', type: 'number', label: 'Of music time, from the three biggest albums, 0..1' },
+    { name: 'share_label', type: 'string', label: '"41% from your three biggest albums" (null: too few albums to say)' },
+    { name: 'busiest_hour', type: 'number', label: '0-23, their zone (null: nothing played)' },
+    { name: 'busiest_label', type: 'string', label: '"Fridays, and most of all around 11 pm"' },
+    { name: 'top_artists', ...TOP('Most time first') }, { name: 'top_albums', ...TOP('Most time first') }, { name: 'top_tracks', ...TOP('Most time first') },
+  ],
+};
+
 const DATASETS = {
   app: 'kouros',
   version: 1,
@@ -944,6 +1056,7 @@ const DATASETS = {
     BOOKS_DATASET, BOOK_DATASET, PROGRESS.dataset, BOOKMARKS.dataset, BOOK_HISTORY.dataset,
     ...META.datasets,
     SESSION_DATASET,
+    ...SIGNAL_DATASETS, RECAP_DATASET,
   ],
 };
 

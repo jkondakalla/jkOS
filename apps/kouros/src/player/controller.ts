@@ -34,6 +34,10 @@ export interface PlayRequest {
    *  book route (player/context.ts). Omitted for an ad-hoc list (search results,
    *  a map region), which is not a place "Recently played" can send you back to. */
   context?: string;
+  /** What offered it ("mix", "search", "station"), for the listening signals. Omitted:
+   *  the context's own kind. Stays on this device: a request sent to another output
+   *  carries only its context. */
+  surface?: string;
   /** `false` CUES the queue — loaded and positioned, left paused. Only the
    *  listening session uses it (a device opening on the session's item). */
   autoplay?: boolean;

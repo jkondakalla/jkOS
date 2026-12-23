@@ -1,0 +1,118 @@
+{
+  "ready": {
+    "year": {
+      "year": 2026,
+      "empty": false,
+      "title": "Your 2026",
+      "minutes": 19934,
+      "time_label": "332 hr 14 min",
+      "music_label": "271 hr 2 min",
+      "books_label": "61 hr 12 min",
+      "days": 281,
+      "streak": 46,
+      "streak_label": "46 days",
+      "artists": 214,
+      "albums": 388,
+      "tracks": 2460,
+      "width_label": "214 artists · 388 albums · 2,460 songs",
+      "top_albums_share": 0.31,
+      "share_label": "31% from your three biggest albums",
+      "busiest_hour": 23,
+      "busiest_label": "Fridays, and most of all around 11 pm",
+      "top_artists": [
+        {
+          "rank": 1,
+          "title": "Low",
+          "sub": null,
+          "meta": "28 hr 4 min",
+          "cover_url": "/api/kouros/cover/101"
+        },
+        {
+          "rank": 2,
+          "title": "New Order",
+          "sub": null,
+          "meta": "19 hr 40 min",
+          "cover_url": "/api/kouros/cover/103"
+        },
+        {
+          "rank": 3,
+          "title": "Geese",
+          "sub": null,
+          "meta": "14 hr 2 min",
+          "cover_url": "/api/kouros/cover/201"
+        }
+      ],
+      "top_albums": [
+        {
+          "rank": 1,
+          "title": "The Great Destroyer",
+          "sub": "Low",
+          "meta": "16 hr 11 min",
+          "cover_url": "/api/kouros/cover/101"
+        },
+        {
+          "rank": 2,
+          "title": "Getting Killed",
+          "sub": "Geese",
+          "meta": "14 hr 2 min",
+          "cover_url": "/api/kouros/cover/201"
+        },
+        {
+          "rank": 3,
+          "title": "Substance",
+          "sub": "New Order",
+          "meta": "11 hr 36 min",
+          "cover_url": "/api/kouros/cover/103"
+        }
+      ],
+      "top_tracks": [
+        {
+          "rank": 1,
+          "title": "Monkey",
+          "sub": "Low",
+          "meta": "3 hr 20 min",
+          "cover_url": "/api/kouros/cover/101"
+        },
+        {
+          "rank": 2,
+          "title": "Ceremony",
+          "sub": "New Order",
+          "meta": "2 hr 58 min",
+          "cover_url": "/api/kouros/cover/103"
+        },
+        {
+          "rank": 3,
+          "title": "Trinidad",
+          "sub": "Geese",
+          "meta": "2 hr 1 min",
+          "cover_url": "/api/kouros/cover/201"
+        }
+      ]
+    }
+  },
+  "empty": {
+    "year": {
+      "year": 2026,
+      "empty": true,
+      "title": "Your 2026",
+      "minutes": 0,
+      "time_label": "0 min",
+      "music_label": "0 min",
+      "books_label": "0 min",
+      "days": 0,
+      "streak": 0,
+      "streak_label": "0 days",
+      "artists": 0,
+      "albums": 0,
+      "tracks": 0,
+      "width_label": "0 artists · 0 albums · 0 songs",
+      "top_albums_share": 0,
+      "share_label": null,
+      "busiest_hour": null,
+      "busiest_label": null,
+      "top_artists": [],
+      "top_albums": [],
+      "top_tracks": []
+    }
+  }
+}

@@ -9,7 +9,7 @@
 // acoustic match, and the first time that is obvious to the listener the whole
 // feature stops being trusted. Cheaper to be honest on the wire.
 const { Router } = require('express');
-const { callerZone, zonedParts } = require('@jkos/weave/server');
+const { callerDay, callerZone, zonedParts } = require('@jkos/weave/server');
 
 function ids(param) {
   return String(param || '')
@@ -37,6 +37,15 @@ function createDiscoverRouter({ discovery, db }) {
   const router = Router();
   const home = require('../discover/home');
   const recent = require('../discover/recent');
+  const { tasteOf } = require('../discover/taste');
+  const { dailyMixes } = require('../discover/mixes');
+  const { recap } = require('../discover/recap');
+
+  /** What this listener likes. A station without it is still a station. */
+  function tasteFor(req) {
+    try { return tasteOf(db, req.user?.sub ?? null); }
+    catch (err) { console.warn(`[kouros discover] taste read failed: ${err.message}`); return tasteOf(db, null); }
+  }
 
   /** This user's play history, newest first — the input to every personalised
    *  rail. Read directly rather than over the collection route: this is the same
@@ -108,7 +117,7 @@ function createDiscoverRouter({ discovery, db }) {
     try {
       const seeds = ids(req.query.seed);
       if (!seeds.length) return res.status(400).json({ error: 'seed is required' });
-      res.json(discovery.radio(seeds, { k: clamp(req.query.k, 60, 1, 200) }));
+      res.json(discovery.radio(seeds, { k: clamp(req.query.k, 60, 1, 200), taste: tasteFor(req) }));
     } catch (err) {
       console.error(`[kouros] radio failed: ${err.message}`);
       res.status(500).json({ error: 'Failed to build radio' });
@@ -168,6 +177,7 @@ function createDiscoverRouter({ discovery, db }) {
     try {
       const space = discovery.current();
       const history = historyFor(req);
+      const taste = tasteFor(req);
       // "Morning" is a property of where the LISTENER is, not of where the process
       // runs. `?hour=` is the declared explicit override (see discovery.js); the
       // FALLBACK now comes from the caller's zone rather than from the container's
@@ -184,7 +194,10 @@ function createDiscoverRouter({ discovery, db }) {
           ? `${Number(st.measured || 0).toLocaleString('en-US')} of ${Number(st.tracks || 0).toLocaleString('en-US')} tracks analysed`
             + (st.inferred > 0 ? ` · ${Number(st.inferred).toLocaleString('en-US')} matched by album` : '')
           : null,
-        time_of_day: home.timeOfDay(space, { hour, k: clamp(req.query.k, 18, 1, 60) }),
+        time_of_day: home.timeOfDay(space, { hour, k: clamp(req.query.k, 18, 1, 60), taste, history,
+          zone: callerZone(req), day: callerDay(req), userId: req.user?.sub }),
+        // One per major group in what you listen to, new each day (discover/mixes.js).
+        mixes: dailyMixes(db, space, taste, { userId: req.user?.sub, day: callerDay(req) }),
         runs: home.runs(space, history, { count: 3, length: 14 }),
         deep_in: home.deepIn(space, history, { k: 8 }),
         // Where you played FROM — albums, playlists, artists, stations, books — one
@@ -199,6 +212,17 @@ function createDiscoverRouter({ discovery, db }) {
     } catch (err) {
       console.error(`[kouros] home failed: ${err.message}`);
       res.status(500).json({ error: 'Failed to build home' });
+    }
+  });
+
+  /* Your year: how much, what, when, how wide. Your own history only. */
+  router.get('/api/recap', (req, res) => {
+    try {
+      const thisYear = Number(callerDay(req).slice(0, 4));
+      res.json(recap(db, req.user.sub, { year: clamp(req.query.year, thisYear, 2000, thisYear), zone: callerZone(req) }));
+    } catch (err) {
+      console.error(`[kouros] recap failed: ${err.message}`);
+      res.status(500).json({ error: 'Failed to build your year' });
     }
   });
 

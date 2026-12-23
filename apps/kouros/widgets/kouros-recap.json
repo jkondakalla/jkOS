@@ -1,0 +1,298 @@
+{
+  "id": "kouros-recap",
+  "label": "Your year",
+  "route": "/recap",
+  "spec": {
+    "sources": {
+      "year": {
+        "kind": "dataset",
+        "app": "kouros",
+        "dataset": "recap"
+      }
+    },
+    "body": {
+      "t": "stack",
+      "gap": 20,
+      "children": [
+        {
+          "t": "text",
+          "text": {
+            "src": "year",
+            "path": "title",
+            "fallback": "Your year"
+          },
+          "variant": "display"
+        },
+        {
+          "t": "when",
+          "cond": {
+            "src": "year",
+            "path": "empty"
+          },
+          "then": {
+            "t": "text",
+            "text": "Nothing played yet this year. Your year fills in as you listen.",
+            "variant": "note"
+          },
+          "else": {
+            "t": "stack",
+            "gap": 28,
+            "children": [
+              {
+                "t": "facts",
+                "cols": 2,
+                "items": [
+                  {
+                    "label": "MUSIC",
+                    "value": {
+                      "src": "year",
+                      "path": "music_label"
+                    }
+                  },
+                  {
+                    "label": "AUDIOBOOKS",
+                    "value": {
+                      "src": "year",
+                      "path": "books_label"
+                    }
+                  },
+                  {
+                    "label": "DAYS LISTENED",
+                    "value": {
+                      "src": "year",
+                      "path": "days",
+                      "fmt": "number"
+                    }
+                  },
+                  {
+                    "label": "LONGEST STREAK",
+                    "value": {
+                      "src": "year",
+                      "path": "streak_label"
+                    }
+                  }
+                ]
+              },
+              {
+                "t": "stack",
+                "gap": 6,
+                "children": [
+                  {
+                    "t": "text",
+                    "text": {
+                      "src": "year",
+                      "path": "width_label"
+                    },
+                    "variant": "mono"
+                  },
+                  {
+                    "t": "when",
+                    "cond": {
+                      "src": "year",
+                      "path": "share_label"
+                    },
+                    "then": {
+                      "t": "text",
+                      "text": {
+                        "src": "year",
+                        "path": "share_label"
+                      },
+                      "variant": "mono"
+                    }
+                  },
+                  {
+                    "t": "when",
+                    "cond": {
+                      "src": "year",
+                      "path": "busiest_label"
+                    },
+                    "then": {
+                      "t": "text",
+                      "text": {
+                        "src": "year",
+                        "path": "busiest_label"
+                      },
+                      "variant": "mono"
+                    }
+                  }
+                ]
+              },
+              {
+                "t": "when",
+                "cond": {
+                  "src": "year",
+                  "path": "top_artists"
+                },
+                "then": {
+                  "t": "stack",
+                  "gap": 10,
+                  "children": [
+                    {
+                      "t": "row",
+                      "justify": "space-between",
+                      "align": "baseline",
+                      "gap": 12,
+                      "children": [
+                        {
+                          "t": "text",
+                          "text": "Artists",
+                          "variant": "heading"
+                        },
+                        {
+                          "t": "label",
+                          "text": "BY TIME",
+                          "size": "sm"
+                        }
+                      ]
+                    },
+                    {
+                      "t": "rail",
+                      "from": {
+                        "src": "year",
+                        "path": "top_artists"
+                      },
+                      "item": {
+                        "t": "tile",
+                        "image": {
+                          "src": "$",
+                          "path": "cover_url"
+                        },
+                        "title": {
+                          "src": "$",
+                          "path": "title"
+                        },
+                        "sub": {
+                          "src": "$",
+                          "path": "sub"
+                        },
+                        "meta": {
+                          "src": "$",
+                          "path": "meta"
+                        },
+                        "shape": "round"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "when",
+                "cond": {
+                  "src": "year",
+                  "path": "top_albums"
+                },
+                "then": {
+                  "t": "stack",
+                  "gap": 10,
+                  "children": [
+                    {
+                      "t": "row",
+                      "justify": "space-between",
+                      "align": "baseline",
+                      "gap": 12,
+                      "children": [
+                        {
+                          "t": "text",
+                          "text": "Albums",
+                          "variant": "heading"
+                        },
+                        {
+                          "t": "label",
+                          "text": "BY TIME",
+                          "size": "sm"
+                        }
+                      ]
+                    },
+                    {
+                      "t": "rail",
+                      "from": {
+                        "src": "year",
+                        "path": "top_albums"
+                      },
+                      "item": {
+                        "t": "tile",
+                        "image": {
+                          "src": "$",
+                          "path": "cover_url"
+                        },
+                        "title": {
+                          "src": "$",
+                          "path": "title"
+                        },
+                        "sub": {
+                          "src": "$",
+                          "path": "sub"
+                        },
+                        "meta": {
+                          "src": "$",
+                          "path": "meta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "when",
+                "cond": {
+                  "src": "year",
+                  "path": "top_tracks"
+                },
+                "then": {
+                  "t": "stack",
+                  "gap": 10,
+                  "children": [
+                    {
+                      "t": "row",
+                      "justify": "space-between",
+                      "align": "baseline",
+                      "gap": 12,
+                      "children": [
+                        {
+                          "t": "text",
+                          "text": "Songs",
+                          "variant": "heading"
+                        },
+                        {
+                          "t": "label",
+                          "text": "BY TIME",
+                          "size": "sm"
+                        }
+                      ]
+                    },
+                    {
+                      "t": "rail",
+                      "from": {
+                        "src": "year",
+                        "path": "top_tracks"
+                      },
+                      "item": {
+                        "t": "tile",
+                        "image": {
+                          "src": "$",
+                          "path": "cover_url"
+                        },
+                        "title": {
+                          "src": "$",
+                          "path": "title"
+                        },
+                        "sub": {
+                          "src": "$",
+                          "path": "sub"
+                        },
+                        "meta": {
+                          "src": "$",
+                          "path": "meta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
