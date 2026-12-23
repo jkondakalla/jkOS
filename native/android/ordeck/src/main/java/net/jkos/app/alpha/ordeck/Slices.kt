@@ -159,10 +159,10 @@ object Alerts {
         if (alerts.isEmpty()) "ALL CLEAR" else "${alerts.size} ALERT${if (alerts.size > 1) "S" else ""}"
 }
 
-/** The LazurOS kill switch (`preferences.lazuros.enabled`, on unless the person turned it off). */
+/** The AI kill switch (`preferences.ai.enabled`, on unless the person turned it off). */
 object AiSwitch {
     fun enabled(preferences: org.json.JSONObject?): Boolean {
-        val l = preferences?.optJSONObject("lazuros") ?: return true
+        val l = preferences?.optJSONObject("ai") ?: return true
         if (!l.has("enabled")) return true
         return when (val v = l.opt("enabled")) {
             null, org.json.JSONObject.NULL, false -> false

@@ -25,6 +25,11 @@
             "id": "kouros",
             "name": "KourOS",
             "url": "https://staging.jkos.net/kouros/"
+          },
+          {
+            "id": "extrudos",
+            "name": "ExtrudOS",
+            "url": "https://staging.jkos.net/extrudos/"
           }
         ]
       },
@@ -37,7 +42,8 @@
           "https://jkos.net",
           "https://auth.jkos.net",
           "https://beigeboard.jkos.net",
-          "https://kouros.jkos.net"
+          "https://kouros.jkos.net",
+          "https://extrudos.jkos.net"
         ],
         "bridgeOrigin": "https://jkos.net",
         "shortcuts": [
@@ -50,6 +56,11 @@
             "id": "kouros",
             "name": "KourOS",
             "url": "https://kouros.jkos.net/"
+          },
+          {
+            "id": "extrudos",
+            "name": "ExtrudOS",
+            "url": "https://extrudos.jkos.net/"
           }
         ]
       }

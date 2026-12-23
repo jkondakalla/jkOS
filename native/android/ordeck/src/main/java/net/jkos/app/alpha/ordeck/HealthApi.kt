@@ -24,7 +24,7 @@ object HealthApi {
     /** The web's probe timeout: a probe that hasn't answered in 5 s is down. */
     const val TIMEOUT_MS = 5_000
 
-    /** This build's probes, less the AI ones while the LazurOS kill switch is off (probeApps). */
+    /** This build's probes, less the AI ones while the AI kill switch is off (probeApps). */
     fun probes(aiEnabled: Boolean): List<Probe> = Auth.config.health.filter { !it.ai || aiEnabled }
 
     suspend fun probe(probe: Probe): SysRow = withContext(Dispatchers.IO) {

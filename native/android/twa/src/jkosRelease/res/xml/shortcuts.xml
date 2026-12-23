@@ -23,4 +23,15 @@
             android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
             android:data="https://kouros.jkos.net/" />
     </shortcut>
+    <shortcut
+        android:shortcutId="extrudos"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_extrudos">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="net.jkos.app"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:data="https://extrudos.jkos.net/" />
+    </shortcut>
 </shortcuts>

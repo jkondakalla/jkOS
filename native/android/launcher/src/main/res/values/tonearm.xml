@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tonearm">Tonearm</string>
+    <string name="bridge_label">talk to your watch through Tonearm</string>
+    <string name="bridge_description">Send messages to Tonearm on your watch, and hear what it sends back.</string>
+    <string name="live_record">jkOS record</string>
+    <string name="live_record_description">Your lock screen, with a record that turns while music plays.</string>
+</resources>

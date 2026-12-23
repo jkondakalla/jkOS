@@ -3,6 +3,7 @@
 // The modules, one per kind of app (native/shells.js is the one list of which shell is which):
 //   :twa     Trusted Web Activities — one flavor per shell (jkOS, KourOS). No app code.
 //   :home    the jkOS Home launcher — our own WebView, origin policy, kiosk drawer.
+//   :listen  a library: sign-in and the KourOS player, shared by the native apps that play it.
 //   :<app>   a NATIVE app (android: 'native'), named after its start app — :ordeck is
 //            jkOS Alpha. Included from shells.json's `native` list, not typed here.
 
@@ -37,7 +38,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "jkos-native"
-include(":twa", ":home")
+include(":twa", ":home", ":listen")
 
 @Suppress("UNCHECKED_CAST")
 val nativeShells = (groovy.json.JsonSlurper().parse(file("shells.json")) as Map<String, Any>)["native"]

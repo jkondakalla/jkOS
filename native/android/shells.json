@@ -27,6 +27,20 @@
       "package": "net.jkos.app.alpha",
       "icon": "apps/ordeck/public/icon-maskable-512.png",
       "versionSuffix": "-alpha"
+    },
+    {
+      "id": "jkos-launcher",
+      "module": "launcher",
+      "package": "net.jkos.launcher",
+      "icon": "apps/ordeck/public/icon-maskable-512.png",
+      "versionSuffix": "-beta2W"
+    },
+    {
+      "id": "kouros-app",
+      "module": "kouros",
+      "package": "net.jkos.kouros.app",
+      "icon": "apps/kouros/public/icon-maskable-512.png",
+      "versionSuffix": "-alpha"
     }
   ]
 }

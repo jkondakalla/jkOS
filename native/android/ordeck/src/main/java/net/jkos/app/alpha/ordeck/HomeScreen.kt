@@ -81,7 +81,7 @@ data object HomeRoot : Screen
 /**
  * The cards this app draws: ORDECK's own (apps/ordeck/widgets/). Weather isn't one: its
  * AccuWeather key lives in the browser's storage, and an APK must not carry one. Another app's
- * card (KourOS's, LazurOS's) is the web's alone for now, and is counted at the foot.
+ * card (KourOS's, for one) is the web's alone for now, and is counted at the foot.
  */
 val DRAWN = setOf("clock", "today", "calendar", "bb-week", "focus", "pinned", "systems", "notifications")
 

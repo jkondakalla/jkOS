@@ -1,8 +1,5 @@
 package net.jkos.app.alpha
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +32,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
 import net.jkos.app.alpha.look.*
 import net.jkos.app.alpha.auth.Auth
-import net.jkos.app.alpha.auth.SignedOutException
 import net.jkos.app.alpha.look.TButton
 
 // What every tab's screens share: the back stack, the header, and the one way a load is drawn.
@@ -53,12 +48,6 @@ class Nav(private val stack: SnapshotStateList<Screen>) {
     fun push(screen: Screen) { stack.add(screen) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun popToRoot() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
-}
-
-fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
 }
 
 /** "ALPHA · staging · 0.1.0-alpha-staging" — always in reach, so a tester knows what they hold. */
@@ -92,23 +81,6 @@ fun Header(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
         }
         actions()
     }
-}
-
-/** Something to load, with its loading and failed states drawn the same way everywhere. */
-sealed interface Load<out T> {
-    data object Loading : Load<Nothing>
-    data class Ready<T>(val value: T) : Load<T>
-    data class Failed(val message: String) : Load<Nothing>
-}
-
-suspend fun <T> attempt(block: suspend () -> T): Load<T> = try {
-    Load.Ready(block())
-} catch (e: CancellationException) {
-    throw e
-} catch (e: SignedOutException) {
-    Load.Failed("Signed out.")
-} catch (e: Exception) {
-    Load.Failed(e.message ?: "Something went wrong.")
 }
 
 @Composable

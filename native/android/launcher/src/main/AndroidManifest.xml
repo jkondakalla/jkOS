@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  jkOS Launcher — a phone's home screen on a colour e-ink face, with the person's BeigeBoard day.
+
+  Least privilege, by line:
+   • INTERNET: BeigeBoard + jkAuth (derived bases only), and the Open-Meteo forecast.
+   • READ_CALENDAR: today's events from the phone's own calendars, read on the device.
+   • ACCESS_COARSE_LOCATION: the forecast's place, rounded to ~1 km before it leaves. Never fine.
+   • EXPAND_STATUS_BAR: swipe down on Home opens the notification shade.
+   • REQUEST_DELETE_PACKAGES: "Uninstall" in an app's menu asks the system's own dialog.
+   • SET_WALLPAPER: "Match wallpaper" prints the home wallpaper on the face's own stock, so
+     Recents doesn't cut to another picture. Install-time. The lock screen only when asked.
+   • health.READ_STEPS + health.READ_TOTAL_CALORIES_BURNED: two totals for today; nothing written.
+   • <queries> is launcher apps plus the four default-app intents first run asks about (dialer,
+     SMS, browser, camera). Never QUERY_ALL_PACKAGES.
+   The build fails if the MERGED manifest asks for anything else (build.gradle.kts).
+   • Hosting widgets needs no permission: the system asks the person before it binds one.
+   • Tonearm asks for no permission here. The person may give it notification access, Android's only
+     way to see another app's media session; every kind of notification is filtered out, so it gets none.
+   • Exported: the home activity, the sign-in redirect, the widget pin request, the Health Connect
+     rationale (Health Connect itself opens it, behind START_VIEW_PERMISSION_USAGE on the alias), and
+     Tonearm: its screen (an app icon), and three doors in the :tonearm process, each guarded: the
+     media watcher (BIND_NOTIFICATION_LISTENER_SERVICE), the bridge to the person's own apps (a
+     signature permission) and the watch listener (its base class turns away all but Play services).
+     Also the live wallpaper, which only the system can bind (BIND_WALLPAPER).
+   • allowBackup="false" + dataExtractionRules: the sealed session and the cached day stay put.
+   • networkSecurityConfig: https only, system CAs only.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+
+    <permission
+        android:name="${applicationId}.permission.BRIDGE"
+        android:description="@string/bridge_description"
+        android:label="@string/bridge_label"
+        android:protectionLevel="signature" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Launcher">
+
+        <activity
+            android:name=".MainActivity"
+            android:clearTaskOnLaunch="true"
+            android:configChanges="assetsPaths|colorMode|fontWeightAdjustment|mcc|mnc|keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resumeWhilePausing="true"
+            android:stateNotNeeded="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- An icon in whatever launcher is used now: with HOME alone a fresh install shows nothing. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- jkAuth's sign-in returns here. Only the SCHEME is in the filter (Android ignores a
+             path without a host); the path, the state and the PKCE verifier are checked in code. -->
+        <activity
+            android:name=".RedirectActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Launcher.Redirect">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+            </intent-filter>
+        </activity>
+
+        <!-- "Add to home screen" in another app, sent by the system to the default launcher only. It
+             must be exported to be found; the code checks the request and asks the person. -->
+        <activity
+            android:name=".PinWidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".HealthRationaleActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".HealthRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The lock screen with a record that turns. The system binds it, once the person picks it. -->
+        <service
+            android:name=".LiveRecordService"
+            android:exported="true"
+            android:label="@string/live_record"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_record" />
+        </service>
+
+        <!-- Tonearm: an app of its own to the person (icon, name, card in Recents), inside this one. -->
+        <activity
+            android:name=".TonearmActivity"
+            android:configChanges="assetsPaths|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale"
+            android:exported="true"
+            android:icon="@mipmap/tonearm"
+            android:label="@string/tonearm"
+            android:launchMode="singleTop"
+            android:taskAffinity="${applicationId}.tonearm">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".tonearm.MediaWatcherService"
+            android:exported="true"
+            android:icon="@mipmap/tonearm"
+            android:label="@string/tonearm"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:process=":tonearm">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations|alerting|ongoing|silent" />
+        </service>
+        <service
+            android:name=".tonearm.WatchListenerService"
+            android:exported="true"
+            android:process=":tonearm">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:host="*" android:pathPrefix="/tonearm/" android:scheme="wear" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".tonearm.BridgeReceiver"
+            android:exported="true"
+            android:permission="${applicationId}.permission.BRIDGE"
+            android:process=":tonearm">
+            <intent-filter>
+                <action android:name="${applicationId}.bridge.SEND" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

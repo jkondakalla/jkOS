@@ -41,8 +41,6 @@ class SystemsTest {
         assertEquals("cache cold", Systems.degradedReason("""{"status":"ok","degraded":"cache cold"}"""))
         assertEquals("degraded", Systems.degradedReason("""{"status":"ok","degraded":true}"""))
         assertNull(Systems.degradedReason("""{"status":"ok","degraded":""}"""))
-        assertEquals("gpu asleep", Systems.degradedReason("""{"status":"ok","compute_online":false}"""))
-        assertNull(Systems.degradedReason("""{"compute_online":true}"""))
         // Non-JSON health is fine (the web's probe swallows the parse), and so is none.
         assertNull(Systems.degradedReason("OK"))
         assertNull(Systems.degradedReason(null))
@@ -51,7 +49,7 @@ class SystemsTest {
     @Test fun aProbeIsARow() {
         assertEquals(SysRow("auth", SysStatus.Up, "12 ms"), Systems.row("auth", true, 12, "{}"))
         assertEquals(SysRow("auth", SysStatus.Up, "1 ms"), Systems.row("auth", true, 0, null))
-        assertEquals(SysRow("lazuros", SysStatus.Warn, "gpu asleep"), Systems.row("lazuros", true, 40, """{"compute_online":false}"""))
+        assertEquals(SysRow("jkdeploy", SysStatus.Warn, "busy"), Systems.row("jkdeploy", true, 40, """{"degraded":"busy"}"""))
         // Refused (the gate's 302 included) is down, whatever the body says.
         assertEquals(SysRow("kouros", SysStatus.Down, "down"), Systems.row("kouros", false, 3, """{"degraded":"x"}"""))
     }
@@ -59,7 +57,7 @@ class SystemsTest {
     @Test fun theHeadCountsWarnAsUp() {
         val s = SystemsState(listOf(
             Systems.row("auth", true, 12, null), Systems.row("beigeboard", false, 0, null),
-            Systems.row("lazuros", true, 30, """{"compute_online":false}"""), Systems.row("kouros", true, 24, null),
+            Systems.row("jkdeploy", true, 30, """{"degraded":"busy"}"""), Systems.row("kouros", true, 24, null),
         ))
         assertEquals(3, s.up)
         assertEquals(4, s.total)
@@ -153,9 +151,9 @@ class SlicesTest {
 
     @Test fun alertsAreTheSystemsThenTheDayMostUrgentFirst() {
         val sys = SystemsState(listOf(Systems.row("auth", true, 12, null), Systems.row("beigeboard", true, 18, null),
-            Systems.row("kouros", true, 24, null), Systems.row("lazuros", true, 30, """{"compute_online":false}""")))
+            Systems.row("kouros", true, 24, null), Systems.row("jkdeploy", true, 30, """{"degraded":"busy"}""")))
         val a = net.jkos.app.alpha.ordeck.Alerts.of(net.jkos.app.alpha.ordeck.DaySlice.of(items, sd(0), "09:41"), sys, "09:41")
-        assertEquals(listOf("LAZUROS" to "gpu asleep", "Review the access-control matrix" to "happening now"), a.map { it.text to it.detail })
+        assertEquals(listOf("JKDEPLOY" to "busy", "Review the access-control matrix" to "happening now"), a.map { it.text to it.detail })
         assertEquals("2 ALERTS", net.jkos.app.alpha.ordeck.Alerts.summary(a))
         // After lunch: the 11:00 is past its hour and not done, so it is overdue; a down app outranks it.
         val later = net.jkos.app.alpha.ordeck.Alerts.of(net.jkos.app.alpha.ordeck.DaySlice.of(items, sd(0), "12:10"),
@@ -167,9 +165,9 @@ class SlicesTest {
 
     @Test fun theAiSwitchIsOnUnlessTurnedOff() {
         assertTrue(net.jkos.app.alpha.ordeck.AiSwitch.enabled(null))
-        assertTrue(net.jkos.app.alpha.ordeck.AiSwitch.enabled(JSONObject("""{"lazuros":{}}""")))
-        assertEquals(false, net.jkos.app.alpha.ordeck.AiSwitch.enabled(JSONObject("""{"lazuros":{"enabled":false}}""")))
-        assertTrue(net.jkos.app.alpha.ordeck.AiSwitch.enabled(JSONObject("""{"lazuros":{"enabled":true}}""")))
+        assertTrue(net.jkos.app.alpha.ordeck.AiSwitch.enabled(JSONObject("""{"ai":{}}""")))
+        assertEquals(false, net.jkos.app.alpha.ordeck.AiSwitch.enabled(JSONObject("""{"ai":{"enabled":false}}""")))
+        assertTrue(net.jkos.app.alpha.ordeck.AiSwitch.enabled(JSONObject("""{"ai":{"enabled":true}}""")))
     }
 }
 

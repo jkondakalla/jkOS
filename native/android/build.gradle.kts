@@ -7,11 +7,13 @@
 // that is installed and the SDK that is asked for cannot disagree.
 
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import groovy.json.JsonSlurper
 
 plugins {
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.compose) apply false
 }
 
@@ -63,6 +65,17 @@ val keystore = providers.environmentVariable("JKOS_ANDROID_KEYSTORE")
 val keystorePassword = providers.environmentVariable("JKOS_ANDROID_KEYSTORE_PASSWORD")
 
 subprojects {
+    plugins.withId("com.android.library") {
+        extensions.configure<LibraryExtension> {
+            compileSdk = (toolchain["compileSdk"] as Number).toInt()
+            buildToolsVersion = toolchain["buildTools"] as String
+            defaultConfig { minSdk = 26 }
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+        }
+    }
     plugins.withId("com.android.application") {
         extensions.configure<ApplicationExtension> {
             compileSdk = (toolchain["compileSdk"] as Number).toInt()

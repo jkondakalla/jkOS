@@ -16,6 +16,38 @@
       "client_id": "net.jkos.app.alpha",
       "redirect_uri": "net.jkos.app.alpha:/oauth2redirect",
       "app": "ordeck"
+    },
+    {
+      "shell": "jkos-launcher",
+      "name": "jkOS Launcher (staging)",
+      "env": "staging",
+      "client_id": "net.jkos.launcher.staging",
+      "redirect_uri": "net.jkos.launcher.staging:/oauth2redirect",
+      "app": "ordeck"
+    },
+    {
+      "shell": "jkos-launcher",
+      "name": "jkOS Launcher",
+      "env": "production",
+      "client_id": "net.jkos.launcher",
+      "redirect_uri": "net.jkos.launcher:/oauth2redirect",
+      "app": "ordeck"
+    },
+    {
+      "shell": "kouros-app",
+      "name": "KourOS (staging)",
+      "env": "staging",
+      "client_id": "net.jkos.kouros.app.staging",
+      "redirect_uri": "net.jkos.kouros.app.staging:/oauth2redirect",
+      "app": "kouros"
+    },
+    {
+      "shell": "kouros-app",
+      "name": "KourOS",
+      "env": "production",
+      "client_id": "net.jkos.kouros.app",
+      "redirect_uri": "net.jkos.kouros.app:/oauth2redirect",
+      "app": "kouros"
     }
   ]
 }

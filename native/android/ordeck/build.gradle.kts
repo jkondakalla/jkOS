@@ -156,6 +156,7 @@ val robolectricJars = tasks.register<Sync>("robolectricJars") {
 }
 
 dependencies {
+    implementation(project(":listen"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)

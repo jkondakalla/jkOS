@@ -1,0 +1,460 @@
+package net.jkos.launcher
+
+import android.graphics.drawable.GradientDrawable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import com.github.takahirom.roborazzi.captureRoboImage as captureNode
+import org.junit.Rule
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.robolectric.Shadows
+import android.content.ComponentName
+import androidx.activity.ComponentActivity
+import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.github.takahirom.roborazzi.captureRoboImage
+import net.jkos.launcher.jkos.BoardItem
+import net.jkos.launcher.plex.PlexItem
+import net.jkos.launcher.tonearm.Disc
+import net.jkos.launcher.tonearm.Fav
+import net.jkos.launcher.tonearm.Shelf
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
+import net.jkos.launcher.jkos.JkLook
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config as RConfig
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Renders of the launcher's screens, drawn by the real Compose code on Robolectric with sample
+ * data, so they can be looked at before the app is on a phone. Not a gate: run with
+ *   pnpm android:build -- :launcher:testDebugUnitTest -Pjkos.screens
+ * and the PNGs land in native/android/launcher/build/screens/.
+ */
+// The Pixel 11 Pro, the phone this is built for: 1280 × 2856 at 480 dpi.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@RConfig(sdk = [36], qualifiers = "w427dp-h952dp-xxhdpi")
+class ScreensTest {
+    private val dir = System.getProperty("jkos.screensDir") ?: "build/screens"
+    private fun out(name: String) = File(dir, "$name.png").path
+
+    private val zone = ZoneId.of("America/Chicago")
+    private val today = LocalDate.now(zone)
+    private fun at(h: Int, m: Int) = today.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+    private val now = at(14, 58)
+
+    private val pinned = listOf(
+        Tile("m", "Messages", "com.google.android.apps.messaging"),
+        Tile("p", "Phone", "com.google.android.dialer"),
+        Tile("y", "YouTube", "com.google.android.youtube"),
+        Tile("x", "Plexamp", "tv.plex.labs.plexamp"),
+        Tile("w", "WhatsApp", "com.whatsapp"),
+        Tile("c", "Claude", "com.anthropic.claude"),
+        Tile("k", "Camera", "com.android.camera"),
+        Tile("f", "Firefox", "org.mozilla.firefox"),
+    )
+
+    private val weather = Weather(48.0, 3, listOf(
+        Day(today.toString(), 3, 48, 31), Day(today.plusDays(1).toString(), 3, 45, 30), Day(today.plusDays(2).toString(), 53, 55, 41),
+    ), now, "auto")
+
+    private fun model(config: Config = Config(pinned = pinned.map { it.key }), dnd: Boolean = false) = HomeModel(
+        config = config, now = now, zone = zone,
+        events = listOf(
+            Event("Design review", at(15, 30), at(16, 0), false, 0),
+            Event("Dinner with Sam", at(19, 0), at(20, 30), false, 0),
+        ),
+        board = listOf(
+            BoardItem(1, "Ship launcher alpha", "task", "14:30", "15:15", false),
+            BoardItem(2, "Gym: push day", "task", "17:30", null, true),
+            BoardItem(3, "Call the NAS vendor", "task", null, null, false),
+        ),
+        boardLinked = true, weather = weather, steps = 6412, calories = 976,
+        battery = 82, charging = false, alarm = at(7, 0) + 86_400_000, dnd = dnd,
+        breakMs = 107 * 60_000L, pinned = pinned, calendarDenied = false,
+    )
+
+    private object NoActions : HomeActions {
+        override fun open(key: String) {}
+        override fun hold(key: String) {}
+        override fun drawer() {}
+        override fun settings() {}
+        override fun shade() {}
+        override fun toggle(item: BoardItem) {}
+        override fun calendarAt(ms: Long) {}
+        override fun clock() {}
+        override fun grantCalendar() {}
+        override fun grantHealth() {}
+    }
+
+    @Composable
+    private fun Face(face: String, scheme: String = "jkos", texture: Int = 1, dark: Boolean = false, type: String = "mono", fx: Boolean = false, glass: Boolean = true, body: @Composable () -> Unit) {
+        val ink = Looks.ink(if (face == "jkos") Looks.face(false, dark) else face, scheme, JkLook(dark, "#ffb000", "#4ecdc4"))
+        CompositionLocalProvider(LocalInk provides ink, LocalVoice provides Voice.of(type), LocalFx provides fx) {
+            Box(Modifier.fillMaxSize().glass(ink, glass).einkPanel(ink, texture)) { body() }
+        }
+    }
+
+    private fun home(name: String, face: String, scheme: String = "jkos", config: Config = Config(pinned = pinned.map { it.key }), dnd: Boolean = false, dark: Boolean = false) =
+        config.copy(styling = if (face == "moss" || face == "oled") "deck" else "journal").worn().let { c ->
+            captureRoboImage(out(name)) { Face(face, scheme, c.texture, dark, c.type, c.fx, c.glass) { HomeView(model(c, dnd), NoActions) } }
+        }
+
+    // Headers with something scrolled under them.
+    private fun edge(name: String, page: Boolean, dark: Boolean, deck: Boolean = false) {
+        rule.setContent {
+            Face(Looks.face(deck, dark), texture = if (deck) 0 else 1) {
+                if (page) SettingsView("look", Config(pinned = pinned.map { it.key }), status, NoHost)
+                else { fakeIcons(LocalInk.current); DrawerView(drawerTiles, "glyph", false, emptySet(), {}, {}, {}) }
+            }
+        }
+        rule.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.62f, durationMillis = 600) }
+        rule.onRoot().captureNode(out(name))
+    }
+    @Test fun edgeJournal() = edge("31-edge-journal", true, false)
+    @Test fun edgeJournalApps() = edge("32-edge-journal-apps", false, false)
+    @Test fun edgeJournalDark() = edge("33-edge-journal-dark", true, true)
+    @Test fun edgeDeck() = edge("34-edge-deck", true, false, deck = true)
+    @Test fun edgeDeckDark() = edge("35-edge-deck-dark", true, true, deck = true)
+    @Test fun edgeDeckApps() = edge("36-edge-deck-dark-apps", false, true, deck = true)
+
+    // Home at its limits: large text, a turned phone, a small phone.
+    @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)
+    fun homeLargeText() = home("26-home-large-text", "jkos")
+    @Test @RConfig(qualifiers = "w952dp-h427dp-land-xxhdpi")
+    fun homeWide() = home("27-home-landscape", "jkos", dark = true)
+    @Test @RConfig(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun homeSmall() = home("28-home-small-phone", "jkos")
+    @Test fun homeKraft() = home("01-home-kraft", "jkos")
+    @Test fun homeTube() = home("02-home-tube", "jkos", dark = true)
+    @Test fun homeMoss() = home("04-home-moss", "moss")
+    @Test fun homeOled() = home("05-home-oled", "oled")
+    // jkOS's own text styles (Settings → Type → jkOS).
+    private val jkType = Config(pinned = pinned.map { it.key }, type = "jkos")
+    @Test fun homeKraftJkType() = home("11-home-kraft-jkos-type", "jkos", config = jkType)
+    @Test fun homeTubeJkType() = home("12-home-tube-jkos-type", "jkos", config = jkType, dark = true)
+    @Test fun drawerJkType() = captureRoboImage(out("13-drawer-jkos-type")) {
+        Face("jkos", type = "jkos") { fakeIcons(LocalInk.current); DrawerView(drawerTiles, "glyph", false, setOf("com.google.android.youtube"), {}, {}, {}) }
+    }
+    @Test @RConfig(qualifiers = "w427dp-h1900dp-xxhdpi")
+    fun settingsJkType() = captureRoboImage(out("14-settings-jkos-type")) {
+        Face("jkos", type = "jkos") { SettingsView("main", jkType, status, NoHost) }
+    }
+    @Test fun pauseJkType() = captureRoboImage(out("15-focus-pause-jkos-type")) {
+        Face("jkos", type = "jkos") { PauseView("YouTube", 3, 7, {}, {}) }
+    }
+
+    // jkOS's text effects (Settings → Text effects → jkOS), with jkOS type.
+    private val jkFx = Config(pinned = pinned.map { it.key }, type = "jkos", fx = true)
+    @Test fun homeKraftFx() = home("16-home-kraft-jkos-effects", "jkos", config = jkFx)
+    @Test fun homeTubeFx() = home("17-home-tube-jkos-effects", "jkos", config = jkFx, dark = true)
+    @Test fun pagerTubeFx() = home("18-pager-tube-jkos-effects", "jkos", config = jkFx, dnd = true, dark = true)
+    @Test fun drawerFx() = captureRoboImage(out("19-drawer-jkos-effects")) {
+        Face("jkos", type = "jkos", fx = true) { fakeIcons(LocalInk.current); DrawerView(drawerTiles, "glyph", false, setOf("com.google.android.youtube"), {}, {}, {}) }
+    }
+    @Test fun drawerTubeFx() = captureRoboImage(out("20-drawer-tube-jkos-effects")) {
+        Face("jkos", type = "jkos", fx = true, dark = true) { fakeIcons(LocalInk.current); DrawerView(drawerTiles, "glyph", false, emptySet(), {}, {}, {}) }
+    }
+    @Test fun pauseFx() = captureRoboImage(out("21-focus-pause-tube-jkos-effects")) {
+        Face("jkos", type = "jkos", fx = true, dark = true) { PauseView("YouTube", 3, 7, {}, {}) }
+    }
+
+    // ── Transitions, frame by frame (stitched into GIFs by the caller) ──────────
+    @Composable
+    private fun ScreenFor(s: Screen) {
+        when (s) {
+            Screen.Home -> HomeView(model(Config(pinned = pinned.map { it.key }, type = "jkos", fx = true)), NoActions)
+            Screen.Drawer -> { fakeIcons(LocalInk.current); DrawerView(drawerTiles, "glyph", false, emptySet(), {}, {}, {}) }
+            is Screen.Settings -> if (s.page == "main") SettingsView("main", Config(pinned = pinned.map { it.key }, type = "jkos", fx = true), status, NoHost)
+                else SettingsView(s.page, Config(pinned = pinned.map { it.key }, type = "jkos", fx = true), status, NoHost)
+            is Screen.Pause -> PauseView(s.label, s.opens, 7, {}, {})
+            is Screen.Code -> CodeView(s.label, s.lock, {}, {})
+            Screen.AddFavorite -> AddView("", {}, adding, object : AddActions {})
+        }
+    }
+
+    // The compose rule hosts a bare ComponentActivity; register it with Robolectric here rather
+    // than pull in ui-test-manifest, which would add an activity to the shipped debug manifest.
+    private val rule = createComposeRule()
+    @get:Rule val chain: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        override fun before() {
+            val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+            Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
+        }
+    }).around(rule)
+
+    /** Real clock, frame by frame: flip the screen, then step [ms] at a time and capture. */
+    private fun frames(name: String, from: Screen, to: Screen, style: String, n: Int = 10) {
+        var screen by mutableStateOf(from)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Face("jkos", type = "jkos", fx = true) {
+                ScreenHost(updateTransition(screen, label = "screen"), style, LocalInk.current, 1) { ScreenFor(it) }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        screen = to
+        val total = if (style == "eink") EINK_MS else SLIDE_MS
+        for (i in 0..n) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.onRoot().captureNode(out("motion/$name/%02d".format(i)))
+            rule.mainClock.advanceTimeBy((total / n).toLong())
+        }
+    }
+
+    @Test fun motionDrawer() = frames("home-to-apps", Screen.Home, Screen.Drawer, "slide")
+    @Test fun motionSettings() = frames("home-to-settings", Screen.Home, Screen.Settings(), "slide")
+    @Test fun motionSettingsPage() = frames("settings-to-page", Screen.Settings(), Screen.Settings("pinned"), "slide")
+    @Test fun motionPause() = frames("home-to-pause", Screen.Home, Screen.Pause("y", "YouTube", 3), "slide")
+    @Test fun motionEink() = frames("home-to-apps-eink", Screen.Home, Screen.Drawer, "eink")
+
+    @Test fun pager() = home("06-pager", "jkos", dnd = true)
+
+    private val drawerTiles = (pinned + listOf(
+        Tile("b", "Chrome", "com.android.chrome"),
+        Tile("cal", "Calendar", "com.google.android.calendar"),
+        Tile("clk", "Clock", "com.google.android.deskclock"),
+        Tile("gm", "Gmail", "com.google.android.gm"),
+        Tile("ks", "KourOS", "net.jkos.kouros"),
+        Tile("jk", "jkOS Alpha", "net.jkos.app.alpha"),
+        Tile("bk", "Bank", "com.example.bank"),
+        Tile("ta", "Tonearm", "net.jkos.launcher"),
+        Tile("st", "Steam", "com.valvesoftware.android.steam.community"),
+        Tile("ms", "Maps", "com.google.android.apps.maps"),
+        Tile("sl", "Slack", "com.Slack", work = true),
+        Tile("ph", "Photos", "com.google.android.apps.photos"),
+        Tile("se", "Settings", "com.android.settings"),
+    )).sortedBy { it.label.lowercase() }
+
+    /** A couple of apps with no glyph, so the dithered fallback shows. */
+    private fun fakeIcons(ink: Ink) {
+        fun d(c1: Int, c2: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { cornerRadius = 6f }
+        AppRepo.icons["jk"] = Dither.render(d(0xFF1C1408.toInt(), 0xFFFFB000.toInt()), ink, color = false)
+        AppRepo.icons["bk"] = Dither.render(d(0xFF0B5FFF.toInt(), 0xFF7FD0FF.toInt()), ink, color = true)
+        AppRepo.icons["st"] = Dither.render(d(0xFF171A21.toInt(), 0xFF66C0F4.toInt()), ink, color = false)
+    }
+
+    @Test fun drawer() = captureRoboImage(out("07-drawer")) {
+        Face("jkos") {
+            fakeIcons(LocalInk.current)
+            DrawerView(drawerTiles, "glyph", false, setOf("com.google.android.youtube"), {}, {}, {})
+        }
+    }
+
+    // The four looks' Apps and Look pages, with two apps' own icons traced.
+    private fun looks(name: String, deck: Boolean, dark: Boolean, body: @Composable (Config) -> Unit) {
+        val c = Config(pinned = pinned.map { it.key }, styling = if (deck) "deck" else "journal", color = if (dark) "dark" else "light", type = "jkos", fx = true)
+        val w = c.worn()
+        captureRoboImage(out(name)) { Face(Looks.face(deck, dark), texture = w.texture, dark = dark, type = w.type, fx = w.fx, glass = w.glass) { body(c) } }
+    }
+    private fun apps(name: String, deck: Boolean, dark: Boolean) = looks(name, deck, dark) {
+        fun logo(plate: Int, mark: Int) = android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(plate) },
+            android.graphics.drawable.InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(mark) }, 0.28f)))
+        AppRepo.icons["bk"] = smallIcon(logo(0xFFFFFFFF.toInt(), 0xFF4285F4.toInt()))
+        AppRepo.icons["st"] = smallIcon(logo(0xFF1A73E8.toInt(), 0xFFFFFFFF.toInt()))
+        AppRepo.icons["jk"] = smallIcon(logo(0xFF1C1408.toInt(), 0xFFFFB000.toInt()))
+        DrawerView(drawerTiles, "glyph", false, emptySet(), {}, {}, {})
+    }
+    @Test fun appsJournalLight() = apps("40-apps-journal-light", false, false)
+    @Test fun appsJournalDark() = apps("41-apps-journal-dark", false, true)
+    @Test fun appsDeckLight() = apps("42-apps-deck-light", true, false)
+    @Test fun appsDeckDark() = apps("43-apps-deck-dark", true, true)
+    @Test @RConfig(qualifiers = "w427dp-h1500dp-xxhdpi")
+    fun lookJournal() = looks("44-look-journal", false, false) { SettingsView("look", it, status, NoHost) }
+    @Test @RConfig(qualifiers = "w427dp-h1500dp-xxhdpi")
+    fun lookDeck() = looks("45-look-deck", true, true) { SettingsView("look", it, status, NoHost) }
+
+    @Test fun drawerColour() = captureRoboImage(out("08-drawer-colour-dither")) {
+        Face("kraft", "gold-mint") {
+            val ink = LocalInk.current
+            fun d(c1: Int, c2: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { cornerRadius = 6f }
+            val colours = listOf(0xFFE53935 to 0xFFFFB300, 0xFF1E88E5 to 0xFF00ACC1, 0xFF43A047 to 0xFFC0CA33, 0xFF8E24AA to 0xFFEC407A)
+            drawerTiles.forEachIndexed { i, t ->
+                val (a, b) = colours[i % colours.size]
+                AppRepo.icons[t.key] = Dither.render(d(a.toInt(), b.toInt()), ink, color = true)
+            }
+            DrawerView(drawerTiles, "color", false, emptySet(), {}, {}, {})
+        }
+    }
+
+    private val status = SettingsStatus(true, true, "granted", "Jag", "staging", null, drawerTiles, "0.2.0-alpha-staging")
+
+    private object NoHost : SettingsHost {
+        override fun update(f: (net.jkos.launcher.Config) -> net.jkos.launcher.Config) {}
+        override fun go(page: String) {}
+        override fun action(id: String) {}
+        override suspend fun searchPlaces(q: String) = emptyList<String>()
+    }
+
+    @Test @RConfig(qualifiers = "w427dp-h1900dp-xxhdpi")
+    fun settings() = captureRoboImage(out("09-settings")) {
+        Face("jkos") { SettingsView("main", Config(pinned = pinned.map { it.key }, distracting = setOf("com.google.android.youtube")), status, NoHost) }
+    }
+
+    @Test fun pause() = captureRoboImage(out("10-focus-pause")) {
+        Face("jkos") { PauseView("YouTube", 3, 7, {}, {}) }
+    }
+
+    // The Apps list's keypad, and what settings the launcher's blocks and Claude's brief.
+    private val lock = newLock(kotlin.random.Random(3))
+    @Test fun code() = captureRoboImage(out("22-code")) { Face("jkos") { CodeView("YouTube", lock, {}, {}) } }
+    @Test @RConfig(qualifiers = "w891dp-h411dp-xxhdpi")
+    fun codeWide() = captureRoboImage(out("23-code-landscape")) { Face("tube", type = "jkos", fx = true) { CodeView("YouTube", lock, {}, {}) } }
+    @Test @RConfig(qualifiers = "w427dp-h1500dp-xxhdpi")
+    fun claude() = captureRoboImage(out("24-design-with-claude")) { Face("jkos") { SettingsView("claude", Config(), status, NoHost) } }
+    @Test fun blocks() = captureRoboImage(out("25-blocks")) { Face("jkos") { SettingsView("blocks", Config(), status, NoHost) } }
+
+    // ── Tonearm: the record on Home, and its own screen, in the four looks ──────
+    private fun cover(): androidx.compose.ui.graphics.ImageBitmap {
+        val b = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        c.drawColor(0xFFE8B04A.toInt())
+        p.color = 0xFFD9542B.toInt(); c.drawCircle(128f, 150f, 78f, p)
+        p.color = 0xFF1F3B57.toInt(); c.drawRect(0f, 168f, 256f, 256f, p)
+        p.color = 0xFFF4E6C8.toInt(); c.drawRect(0f, 160f, 256f, 168f, p)
+        return b.asImageBitmap()
+    }
+    private val song = net.jkos.launcher.tonearm.Playing("Harvest Moon", "Neil Young", "Plexamp", "tv.plex.labs.plexamp", true, null)
+    private fun music(name: String, deck: Boolean, dark: Boolean, f: (HomeModel) -> HomeModel = { it }) = looks(name, deck, dark) {
+        HomeView(f(model(it).copy(playing = song.copy(art = cover()), shelf = Shelf(discs))), NoActions)
+    }
+    @Test fun musicJournalLight() = music("50-music-journal-light", false, false)
+    @Test fun musicJournalDark() = music("51-music-journal-dark", false, true)
+    @Test fun musicDeckLight() = music("52-music-deck-light", true, false)
+    @Test fun musicDeckDark() = music("53-music-deck-dark", true, true)
+    @Test fun musicPaused() = music("54-music-paused", false, false) { it.copy(playing = it.playing!!.copy(playing = false, art = null)) }
+    @Test fun musicNone() = music("55-music-none", true, true) { it.copy(playing = null) }
+    @Test fun musicPausedDeck() = music("59-music-paused-deck", true, true) { it.copy(playing = it.playing!!.copy(playing = false)) }
+
+    // Favorites: the crate, the page that fills it, and a finger halfway between two records.
+    private fun sleeve(a: Long, b: Long, n: Int): androidx.compose.ui.graphics.ImageBitmap {
+        val m = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(m); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        c.drawColor(a.toInt()); p.color = b.toInt()
+        when (n) { 0 -> c.drawCircle(160f, 100f, 50f, p); 1 -> c.drawRect(60f, 0f, 110f, 256f, p); else -> { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 16f; for (i in 1..4) c.drawCircle(128f, 230f, i * 45f, p) } }
+        return m.asImageBitmap()
+    }
+    private val discs by lazy { listOf(
+        Disc(Fav.book, null), Disc(Fav("playlist", "Sunday soul", "", "1", "s"), sleeve(0xFF2D6B66, 0xFFF08A45, 0)), Disc(Fav("album", "Slow water", "Slow Tide", "2", "s"), sleeve(0xFF24427A, 0xFFA8CCF0, 2)),
+        Disc(Fav("album", "Field days", "Moonfield", "3", "s"), sleeve(0xFF5E8A4E, 0xFFD8A93C, 1)), Disc(Fav("artist", "The Moons", "", "4", "s"), sleeve(0xFFC9546B, 0xFFF4D9B8, 0))) }
+    private val adding by lazy { AddModel(
+        recent = listOf("Harvest Moon", "Slow water", "Two circles", "Field days").mapIndexed { i, t -> PlexItem("r$i", "album", t, "Someone", "t$i") },
+        playlists = listOf("Sunday soul", "Night drive", "Kitchen", "Long walks").mapIndexed { i, t -> PlexItem("p$i", "playlist", t, "", "t${i + 1}", count = 20 + i * 9) },
+        has = { it.key in setOf("r1", "p0", "p1", "f2") }, book = true, hasBook = true, bookTitle = "The Long Way", cover = { t -> t?.last()?.digitToInt()?.let { if (it == 0) cover() else discs[(it - 1) % 4 + 1].art } }) }
+    private fun crate(name: String, deck: Boolean, dark: Boolean, edit: Boolean = false, some: List<Disc>? = null) = looks(name, deck, dark) {
+        HomeView(model(it).copy(playing = song.copy(art = cover())), NoActions)
+        CrateView(some ?: discs, song.copy(art = cover(), album = "Harvest Moon"), object : CrateActions {}, edit)
+    }
+    @Test fun crateJournalLight() = crate("70-crate-journal-light", false, false)
+    @Test fun crateJournalDark() = crate("71-crate-journal-dark", false, true)
+    @Test fun crateDeckLight() = crate("72-crate-deck-light", true, false)
+    @Test fun crateDeckDark() = crate("73-crate-deck-dark", true, true)
+    @Test fun crateEdit() = crate("74-crate-edit", false, false, edit = true)
+    @Test fun crateNew() = crate("75-crate-new", true, true, some = emptyList())
+    private fun add(name: String, deck: Boolean, dark: Boolean, q: String = "", f: (AddModel) -> AddModel = { it }) = looks(name, deck, dark) { AddView(q, {}, f(adding), object : AddActions {}) }
+    private val moons = listOf(PlexItem("f0", "album", "Harvest Moon", "Neil Young", "t0"), PlexItem("f1", "playlist", "Moonlit", "", "t1", count = 42), PlexItem("f2", "album", "Moon water", "Slow Tide", "t2"), PlexItem("f3", "artist", "The Moons", "", "t4"))
+    @Test fun addJournalLight() = add("76-add-journal-light", false, false)
+    @Test fun addDeckDark() = add("77-add-deck-dark", true, true)
+    @Test fun addSearch() = add("78-add-search-journal-dark", false, true, "moon") { it.copy(found = moons) }
+    @Test fun addSearchDeck() = add("79-add-search-deck-light", true, false, "moon") { it.copy(found = moons) }
+    @Test fun addSignIn() = add("80-add-sign-in", false, false) { AddModel(signedIn = false, book = true) }
+    @Test fun swiping() {
+        var started: Fav? = null
+        val c = Config(pinned = pinned.map { it.key }, styling = "journal", color = "light", type = "jkos", fx = true).worn()
+        rule.setContent { Face(Looks.face(false, false), texture = c.texture, type = c.type, fx = c.fx, glass = c.glass) {
+            HomeView(model(c).copy(playing = song.copy(art = cover()), shelf = Shelf(discs)), object : HomeActions by NoActions { override fun start(f: Fav) { started = f }; override fun drawer() = error("the swipe reached Home") })
+        } }
+        val disc = rule.onNodeWithContentDescription("Harvest Moon, Neil Young")
+        disc.performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -6.dp.toPx())) } }
+        rule.waitForIdle()
+        rule.onRoot().captureNode(out("81-swiping"))
+        disc.performTouchInput { repeat(2) { moveBy(androidx.compose.ui.geometry.Offset(0f, -6.dp.toPx())) } }
+        // The first swipe up goes to the first favorite; it starts once it is left alone.
+        rule.onNodeWithContentDescription("Current book, Audiobook").performTouchInput { up() }
+        org.junit.Assert.assertNull(started)
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(Fav.book, started)
+        // A short one is enough, and down goes the other way round.
+        disc.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, 5.dp.toPx()), 25) }; up() }
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("The Moons", started?.title)
+    }
+    @Test fun musicAsk() = music("56-music-late", false, true) { it.copy(now = at(12, 58), playing = it.playing!!.copy(title = "A Very Long Track Title (Live, 1974)", artist = "The Orchestra of the Whole City")) }
+    @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)
+    fun musicLargeText() = music("57-music-large-text", false, false)
+
+    @Test @RConfig(qualifiers = "w360dp-h640dp-xxhdpi") fun musicSmall() = music("58-music-small-phone", false, false) { it.copy(now = at(12, 58)) }
+
+    private fun tonearm(name: String, deck: Boolean, dark: Boolean, m: TonearmModel) = looks(name, deck, dark) { TonearmView(m, object : TonearmActions {}) }
+    private val linked = TonearmModel(song.copy(art = cover()), player = "Plexamp", reach = Reach.Found(listOf("Galaxy Watch")), now = now,
+        manifest = org.json.JSONObject("""{"app":"0.1.0","heard_at_ms":$now,"modules":[{"id":"music","ready":true},{"id":"calendar","ready":true},{"id":"health","ready":false},{"id":"lesson","ready":true}]}"""),
+        health = org.json.JSONObject("""{"steps":6412,"bpm":72,"kcal":976,"distance_m":4830,"updated_at_ms":${now - 240_000}}"""))
+    @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmJournalLight() = tonearm("60-tonearm-journal-light", false, false, linked)
+    @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmJournalDark() = tonearm("61-tonearm-journal-dark", false, true, linked)
+    @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmDeckLight() = tonearm("62-tonearm-deck-light", true, false, linked)
+    @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmDeckDark() = tonearm("63-tonearm-deck-dark", true, true, linked)
+    @Test @RConfig(qualifiers = "w427dp-h1200dp-xxhdpi") fun tonearmNew() = tonearm("64-tonearm-new", false, false, TonearmModel(allowed = false, reach = Reach.Found(listOf("Galaxy Watch")), now = now))
+
+    // The lock screen's picture alone: the phone's own clock, disc and keys go on top of it.
+    private fun lock(name: String, deck: Boolean, dark: Boolean) {
+        val c = Config(styling = if (deck) "deck" else "journal", color = if (dark) "dark" else "light").worn()
+        val f = File(out(name)).apply { parentFile?.mkdirs() }
+        fun save(tag: String, b: android.graphics.Bitmap) = File(f.parentFile, "$name-$tag.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        LockArt.entries.forEach { save(it.id, LockScreen.still(1280, 2856, c.ink(null), c.texture, it)) }
+    }
+    // Shaders are only drawn by the renderer the screen uses, never on a plain bitmap.
+    private fun onChip(w: Int, h: Int, draw: (android.graphics.Canvas) -> Unit): android.graphics.Bitmap {
+        val node = android.graphics.RenderNode("live").apply { setPosition(0, 0, w, h) }; draw(node.beginRecording(w, h)); node.endRecording()
+        val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 1)
+        val renderer = android.graphics.HardwareRenderer().apply { setContentRoot(node); setSurface(reader.surface); start() }
+        renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+        val image = reader.acquireNextImage(); val plane = image.planes[0]
+        val b = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, android.graphics.Bitmap.Config.ARGB_8888); b.copyPixelsFromBuffer(plane.buffer)
+        image.close(); renderer.destroy(); reader.close()
+        return android.graphics.Bitmap.createBitmap(b, 0, 0, w, h)
+    }
+    // The live one: both pictures as they start, and after a while of playing.
+    private fun live(name: String, deck: Boolean, dark: Boolean) {
+        val c = Config(styling = if (deck) "deck" else "journal", color = if (dark) "dark" else "light").worn()
+        for (art in LockArt.entries) {
+            val p = LivePicture.of(1280, 2856, c.ink(null), c.texture, art, chip = false).also { it.press(cover().asAndroidBitmap()) }
+            var a = 0f
+            for ((tag, seconds) in listOf("early" to 14f, "later" to 6f, "long" to 300f)) {
+                var s = 0f; while (s < seconds) { p.advance(0.1f, 2.4f); a += 2.4f; s += 0.1f }
+                if (tag == "later" && p is LiveHole) p.shoot(0.6f)
+                val b = onChip(1280, 2856) { p.draw(it, a) }
+                File(File(out(name)).apply { parentFile?.mkdirs() }.parentFile, "$name-${art.id}-$tag.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+    }
+    @Test fun liveJournalLight() = live("75-live-journal-light", false, false)
+    @Test fun liveJournalDark() = live("76-live-journal-dark", false, true)
+    @Test fun liveDeckLight() = live("77-live-deck-light", true, false)
+    @Test fun liveDeckDark() = live("78-live-deck-dark", true, true)
+    @Test fun lockPage() = looks("74-lock-settings", false, false) { SettingsView("lock", it, status, NoHost) }
+    @Test fun lockJournalLight() = lock("70-lock-journal-light", false, false)
+    @Test fun lockJournalDark() = lock("71-lock-journal-dark", false, true)
+    @Test fun lockDeckLight() = lock("72-lock-deck-light", true, false)
+    @Test fun lockDeckDark() = lock("73-lock-deck-dark", true, true)
+}

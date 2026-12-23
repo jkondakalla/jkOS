@@ -29,7 +29,8 @@
 //      Gradle's wrapper and every dependency pinned by checksum, the build image by digest,
 //      and every bundled font file by upstream commit and sha256, with its licence.
 //   6. Every staging URL a debug build opens is actually routed by the staging server.
-//   7. The NATIVE app (jkOS Alpha, native/android/ordeck): exactly four permissions; only the
+//   7. The NATIVE apps (jkOS Alpha, native/android/ordeck; KourOS, native/android/kouros; and
+//      :listen, the library both stand on): exactly four permissions each; only the
 //      launcher, the sign-in redirect and the media service exported; the redirect filter's
 //      scheme is the applicationId placeholder; no WebView at all; tokens reach storage only
 //      sealed by the Keystore helper, a Bearer token only reaches apiBase, redirects are not
@@ -183,6 +184,8 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
     twa: 'native/android/twa/src/main/AndroidManifest.xml',
     home: 'native/android/home/src/main/AndroidManifest.xml',
     ordeck: 'native/android/ordeck/src/main/AndroidManifest.xml',
+    kouros: 'native/android/kouros/src/main/AndroidManifest.xml',
+    launcher: 'native/android/launcher/src/main/AndroidManifest.xml',
   };
   const m = Object.fromEntries(Object.entries(MANIFESTS).map(([k, p]) => [k, stripXml(read(p))]));
   const all = walk('native/android', /^AndroidManifest\.xml$/).map((p) => [p, stripXml(read(p))]);
@@ -202,9 +205,10 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
     'no manifest asks for QUERY_ALL_PACKAGES',
     `QUERY_ALL_PACKAGES requested in ${all.filter(([, s]) => /QUERY_ALL_PACKAGES/.test(s)).map(([p]) => p).join(', ')}`);
   const homes = all.filter(([, s]) => /android\.intent\.category\.HOME/.test(s)).map(([p]) => p);
-  check(homes.length === 1 && homes[0] === MANIFESTS.home,
-    'only jkOS Home declares the HOME intent (a TWA can never take over the home screen)',
-    `HOME intent declared in: ${homes.join(', ') || 'nothing'} — expected exactly ${MANIFESTS.home}`);
+  const homeWant = [MANIFESTS.home, MANIFESTS.launcher].sort();
+  check(JSON.stringify(homes.slice().sort()) === JSON.stringify(homeWant),
+    'only jkOS Home and jkOS Launcher declare the HOME intent (a TWA, jkOS Alpha or KourOS can never take over the home screen)',
+    `HOME intent declared in: ${homes.join(', ') || 'nothing'} — expected exactly ${homeWant.join(', ')}`);
 
   const perms = [...m.home.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map((x) => x[1]);
   check(JSON.stringify(perms) === JSON.stringify(['android.permission.INTERNET']),
@@ -218,7 +222,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
       && [...queries.matchAll(/<(intent|package|provider)\b/g)].length === 1,
     'jkOS Home sees only launcher apps (<queries> is exactly MAIN/LAUNCHER)',
     'jkOS Home <queries> is not exactly one MAIN/LAUNCHER intent — its package visibility widened');
-  for (const k of ['home', 'ordeck']) {
+  for (const k of ['home', 'ordeck', 'kouros', 'launcher']) {
     check(/android:networkSecurityConfig="@xml\/network_security_config"/.test(m[k]),
       `${k}: carries a network security config`, `${k} lost its networkSecurityConfig`);
     const nsc = stripXml(read(`native/android/${k}/src/main/res/xml/network_security_config.xml`));
@@ -239,9 +243,9 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
 {
   const src = walk('native/android', /\.(kt|java)$/).filter((p) => !/\/src\/test\//.test(p)).map((p) => [p, stripCode(read(p))]);
   const inModule = (mod) => src.filter(([p]) => p.startsWith(`native/android/${mod}/`)).length;
-  check(src.length >= 15 && inModule('home') >= 5 && inModule('ordeck') >= 10,
-    `scanned ${src.length} Android source files (home ${inModule('home')}, ordeck ${inModule('ordeck')})`,
-    `found only ${src.length} Android source files (home ${inModule('home')}, ordeck ${inModule('ordeck')}) — the walk is not seeing the code`);
+  check(src.length >= 15 && inModule('home') >= 5 && inModule('ordeck') >= 10 && inModule('listen') >= 10 && inModule('kouros') >= 8,
+    `scanned ${src.length} Android source files (home ${inModule('home')}, ordeck ${inModule('ordeck')}, listen ${inModule('listen')}, kouros ${inModule('kouros')})`,
+    `found only ${src.length} Android source files (home ${inModule('home')}, ordeck ${inModule('ordeck')}, listen ${inModule('listen')}, kouros ${inModule('kouros')}) — the walk is not seeing the code`);
   const banned = [
     ['addJavascriptInterface (the bridge must be origin-scoped)', /addJavascriptInterface\s*\(/],
     ['SslErrorHandler.proceed()', /\.proceed\s*\(/],
@@ -335,9 +339,15 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
     `a debug build would open a path staging does not route: ${unrouted.join(', ')}`);
 }
 
-// ── 7. The native app: jkOS Alpha ────────────────────────────────────────────
-{
-  const MOD = 'native/android/ordeck';
+// ── 7. The native apps: jkOS Alpha and KourOS ────────────────────────────────
+// Two apps over one library: `:listen` holds the sign-in, the token, KourOS's API and the player;
+// `:ordeck` (jkOS Alpha) and `:kouros` (KourOS) are screens. The manifest rules are held per app,
+// the source rules over all three modules together.
+const LISTEN = 'native/android/listen';
+for (const [MOD, NAME, PLAYBACK] of [
+  ['native/android/ordeck', 'jkOS Alpha', '.kouros.PlaybackService'],
+  ['native/android/kouros', 'KourOS', 'net.jkos.app.alpha.kouros.PlaybackService'],
+]) {
   const man = stripXml(read(`${MOD}/src/main/AndroidManifest.xml`));
   // A `tools:node="remove"` entry is a removal of what a library merges in, not a request.
   const permEntries = [...man.matchAll(/<uses-permission\b([^>]*)\/>/g)].map((x) => ({
@@ -347,14 +357,14 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   const want = ['android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     'android.permission.INTERNET', 'android.permission.WAKE_LOCK'];
   check(JSON.stringify(perms) === JSON.stringify(want),
-    'jkOS Alpha asks for exactly INTERNET, FOREGROUND_SERVICE(+_MEDIA_PLAYBACK) and WAKE_LOCK',
-    `jkOS Alpha permissions are ${JSON.stringify(perms)} — expected exactly ${JSON.stringify(want)}`);
+    `${NAME} asks for exactly INTERNET, FOREGROUND_SERVICE(+_MEDIA_PLAYBACK) and WAKE_LOCK`,
+    `${NAME} permissions are ${JSON.stringify(perms)} — expected exactly ${JSON.stringify(want)}`);
   // The APK carries the MERGED manifest. Media3 merges in ACCESS_NETWORK_STATE, and the removal
   // that keeps it out is pinned, so it can't quietly go away in a manifest tidy.
   const removed = permEntries.filter((p) => p.removed).map((p) => p.name).sort();
   check(JSON.stringify(removed) === JSON.stringify(['android.permission.ACCESS_NETWORK_STATE']),
-    "jkOS Alpha removes Media3's merged-in ACCESS_NETWORK_STATE (tools:node=\"remove\")",
-    `jkOS Alpha's permission removals are ${JSON.stringify(removed)} — expected exactly ACCESS_NETWORK_STATE`);
+    `${NAME} removes Media3's merged-in ACCESS_NETWORK_STATE (tools:node="remove")`,
+    `${NAME}'s permission removals are ${JSON.stringify(removed)} — expected exactly ACCESS_NETWORK_STATE`);
   // The build holds the merged manifest to ALLOWED_PERMISSIONS, and assemble depends on that
   // check. Its list must be this manifest's, so the source and the artifact can't drift apart.
   const gradle = read(`${MOD}/build.gradle.kts`);
@@ -363,7 +373,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   check(JSON.stringify(allowed) === JSON.stringify(want)
       && /SingleArtifact\.MERGED_MANIFEST/.test(gradle)
       && /tasks\.matching \{ it\.name == "assemble\$cap" \}\.configureEach \{ dependsOn\(check\) \}/.test(gradle),
-    "the build refuses an APK whose merged manifest asks for more than the source manifest's four",
+    `${NAME}: the build refuses an APK whose merged manifest asks for more than the source manifest's four`,
     `${MOD}/build.gradle.kts: ALLOWED_PERMISSIONS is ${JSON.stringify(allowed)}, or assemble no longer depends on the merged-manifest check`);
 
   // Every component, and which are exported. A component with an intent filter and no explicit
@@ -373,39 +383,44 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
     kind, name: (/android:name="([^"]+)"/.exec(attrs) || [])[1], exported: /android:exported="true"/.test(attrs),
   }));
   const exported = comps.filter((c) => c.exported).map((c) => c.name).sort();
-  check(JSON.stringify(exported) === JSON.stringify(['.MainActivity', '.RedirectActivity', '.kouros.PlaybackService']),
-    'jkOS Alpha exports only the launcher, the sign-in redirect and the media service',
-    `jkOS Alpha exports ${JSON.stringify(exported)} — expected exactly .MainActivity, .RedirectActivity, .kouros.PlaybackService`);
+  check(JSON.stringify(exported) === JSON.stringify(['.MainActivity', '.RedirectActivity', PLAYBACK]),
+    `${NAME} exports only the launcher, the sign-in redirect and the media service`,
+    `${NAME} exports ${JSON.stringify(exported)} — expected exactly .MainActivity, .RedirectActivity, ${PLAYBACK}`);
   const block = (name) => (new RegExp(`<(?:activity|service)\\s+android:name="${name.replace(/\./g, '\\.')}"[\\s\\S]*?</(?:activity|service)>`).exec(man) || [''])[0];
   const redirect = block('.RedirectActivity');
   const datas = [...redirect.matchAll(/<data\b[^>]*>/g)].map((x) => x[0]);
   check(/android\.intent\.action\.VIEW/.test(redirect) && /android\.intent\.category\.BROWSABLE/.test(redirect)
       && datas.length === 1 && /^<data android:scheme="\$\{applicationId\}" \/>$/.test(datas[0]),
-    "the sign-in redirect's only filter is VIEW/BROWSABLE on the scheme ${applicationId} (the client id jkAuth knows)",
+    `${NAME}: the sign-in redirect's only filter is VIEW/BROWSABLE on the scheme \${applicationId} (the client id jkAuth knows)`,
     `the RedirectActivity filter changed: ${datas.join(' ') || 'no <data>'} — it must be exactly the applicationId scheme`);
-  const service = block('.kouros.PlaybackService');
+  const service = block(PLAYBACK);
   check(/android:foregroundServiceType="mediaPlayback"/.test(service)
       && /<action android:name="androidx\.media3\.session\.MediaSessionService" \/>/.test(service)
       && [...service.matchAll(/<action\b/g)].length === 1,
-    'the media service is a mediaPlayback foreground service answering only the MediaSessionService action',
+    `${NAME}: the media service is a mediaPlayback foreground service answering only the MediaSessionService action`,
     'PlaybackService lost foregroundServiceType="mediaPlayback" or answers an action besides MediaSessionService');
   check(/<activity\s+android:name="\.MainActivity"[\s\S]*?android\.intent\.category\.LAUNCHER[\s\S]*?<\/activity>/.test(man)
       && !/android\.intent\.category\.LAUNCHER/.test(redirect),
-    'MainActivity is the launcher (and the redirect is not)', 'the launcher intent moved off MainActivity');
+    `${NAME}: MainActivity is the launcher (and the redirect is not)`, 'the launcher intent moved off MainActivity');
   check(/applicationId = shell\["package"\] as String/.test(gradle) && /versionNameSuffix = shell\["versionSuffix"\] as String/.test(gradle),
-    'the applicationId (= the redirect scheme = the jkAuth client id) comes from shells.json, not a literal',
+    `${NAME}: the applicationId (= the redirect scheme = the jkAuth client id) comes from shells.json, not a literal`,
     `${MOD}/build.gradle.kts no longer reads applicationId / versionNameSuffix from shells.json`);
+}
 
+{
+  const MOD = 'native/android/ordeck';
+  const gradle = read(`${MOD}/build.gradle.kts`);
   // The source itself.
-  const kt = Object.fromEntries(walk(`${MOD}/src/main`, /\.kt$/).map((p) => [p.split('/').pop(), stripCode(read(p))]));
-  const all = Object.entries(kt);
+  const MODULES = [LISTEN, MOD, 'native/android/kouros'];
+  const all = MODULES.flatMap((m) => walk(`${m}/src/main`, /\.kt$/)).map((p) => [p.split('/').pop(), stripCode(read(p))]);
+  const kt = Object.fromEntries(all); // by file name: read only names one module has
   const hits = (re) => all.filter(([, s]) => re.test(s)).map(([f]) => f);
   check(hits(/\bWebView\b|android\.webkit|addJavascriptInterface|evaluateJavascript/).length === 0,
-    'jkOS Alpha contains no WebView (no page, no bridge)',
+    'jkOS Alpha, KourOS and their library contain no WebView (no page, no bridge)',
     `WebView / android.webkit in ${hits(/\bWebView\b|android\.webkit|addJavascriptInterface|evaluateJavascript/).join(', ')}`);
   const prefs = hits(/SharedPreferences|getSharedPreferences|PreferenceManager|DataStore|openFileOutput|getExternal/);
   check(prefs.length === 0,
-    'no SharedPreferences, DataStore or external storage anywhere in the app',
+    'no SharedPreferences, DataStore or external storage anywhere in either app',
     `token-capable storage outside SessionStore: ${prefs.join(', ')}`);
   const writers = hits(/FileOutputStream|\.writeText\(|\.writeBytes\(|startWrite\(|Files\.write/);
   check(writers.length === 1 && writers[0] === 'SessionStore.kt',
@@ -435,7 +450,9 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   check(/constantTimeEquals\(state, pending\.state\)/.test(auth) && /store\.clearPending\(\)/.test(auth),
     'sign-in checks the state against the pending attempt (and spends it)', 'Auth.completeSignIn no longer checks the state');
   const http = kt['Http.kt'] || '';
-  check(/instanceFollowRedirects = false/.test(http) && /startsWith\("https:\/\/"\)/.test(http),
+  // Every connection the file opens, not just one of them.
+  const opened = (http.match(/openConnection\(/g) || []).length;
+  check(opened >= 1 && (http.match(/instanceFollowRedirects = false/g) || []).length === opened && /startsWith\("https:\/\/"\)/.test(http),
     'HTTP never follows a redirect and refuses http:', 'Http.kt follows redirects or accepts non-https URLs');
   // ── The Bearer token goes only to a derived base ──────────────────────────────────────
   // One transport (BearerClient) attaches it, to URLs under the root it was built for and
@@ -452,7 +469,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   const svc = kt['PlaybackService.kt'] || '';
   const built = all.flatMap(([f, src]) => [...src.matchAll(/BearerClient\(([^)]*)\) \{ ([^}]*) \}/g)].map((m) => `${f}: ${m[2].trim()}`)).sort();
   check(/fun authorized\(url: String\): Boolean = url\.startsWith\(root\(\)\)/.test(bearer)
-      && /internal suspend fun call\(method: String, target: String, json: String\? = null, timeoutMs: Int = 30_000\): HttpResult = withContext\(Dispatchers\.IO\) \{\s*check\(authorized\(target\)\)/.test(bearer)
+      && /\bsuspend fun call\(method: String, target: String, json: String\? = null, timeoutMs: Int = 30_000\): HttpResult = withContext\(Dispatchers\.IO\) \{\s*check\(authorized\(target\)\)/.test(bearer)
       && /val base: String get\(\) = Auth\.config\.apiBases\.getValue\(app\)/.test(appApi)
       && /private val origin: String get\(\) = Auth\.config\.authOrigin/.test(accountApi)
       && JSON.stringify(built) === JSON.stringify(['AccountApi.kt: "$origin/auth/"', 'AppApi.kt: "$base/api/"', 'HealthApi.kt: probe.url'])
@@ -478,7 +495,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   const takesBearer = new Set(walk('apps/jkauth/src/routes', /\.js$/).flatMap((f) =>
     [...read(f).matchAll(/router\.(get|post|patch|delete)\('([^']+)', \(req, res\) => \{\s*(?:const isJson = isJsonReq\(req\)\s*)?const \w+ = resolveCaller\(req\)/g)]
       .map((m) => `${m[1].toUpperCase()} ${m[2]}`)));
-  const authLiterals = walk(`${MOD}/src/main/java/net/jkos/app/alpha/auth`, /\.kt$/)
+  const authLiterals = [LISTEN, MOD].flatMap((m) => walk(`${m}/src/main/java/net/jkos/app/alpha/auth`, /\.kt$/))
     .flatMap((f) => [...stripCode(read(f)).matchAll(/"(?:\$\{?[\w.]+\}?)?(\/auth\/[a-z0-9/_-]+)"/g)].map((m) => m[1]));
   const sent = [...accountApi.matchAll(/client\.call\("([A-Z]+)", "\$origin(\/auth\/[a-z/]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
   const offCatalog = authLiterals.filter((p) => p !== '/auth/' && !catalogPaths.has(p));
@@ -512,7 +529,11 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   };
   const DISCOVERY = { kouros: 'apps/kouros/backend/discovery.js', beigeboard: 'apps/beigeboard/backend/discovery.js' };
   const SRC = `${MOD}/src/main/java/net/jkos/app/alpha`;
-  const nativeShell = shells.SHELLS.find((s) => s.android === 'native');
+  const LIB = `${LISTEN}/src/main/java/net/jkos/app/alpha`;
+  // Every Kotlin file of both apps and the library; an app's own package is under SRC or LIB.
+  const sources = MODULES.flatMap((m) => walk(`${m}/src/main`, /\.kt$/));
+  const inPkg = (f, pkg) => f.startsWith(`${SRC}/${pkg}/`) || f.startsWith(`${LIB}/${pkg}/`);
+  const nativeShell = shells.SHELLS.find((s) => s.android === 'native' && s.module === 'ordeck') ?? shells.SHELLS.find((s) => s.android === 'native');
   const apiApps = shells.nativeConfig(nativeShell, 'debug').apiBases.map((b) => b.app);
   check(JSON.stringify(apiApps.slice().sort()) === JSON.stringify(Object.keys(DISCOVERY).sort())
       && apiApps.every((a) => Array.isArray(UNDECLARED_BY_DESIGN[a])),
@@ -530,7 +551,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   let literalCount = 0;
   for (const app of apiApps) {
     const declared = [...declaredPaths(DISCOVERY[app])];
-    for (const file of walk(`${SRC}/${app}`, /\.kt$/)) {
+    for (const file of sources.filter((f) => inPkg(f, app))) {
       for (const [, literal] of stripCode(read(file)).matchAll(/"(\/api\/[^"]*)"/g)) {
         literalCount++;
         const route = routeOf(literal);
@@ -552,7 +573,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
   // A reader by id asks in pieces no bigger than the server reads: a larger piece would be
   // cut short by the server, and those rows would be missing with nothing saying so.
   const { IN_MAX } = require(resolve(root, 'packages/weave/src/server/filters.js'));
-  const idsMax = Number(/const val IDS_MAX = (\d+)/.exec(read(`${SRC}/kouros/KourosApi.kt`))?.[1]);
+  const idsMax = Number(/const val IDS_MAX = (\d+)/.exec(read(`${LIB}/kouros/KourosApi.kt`))?.[1]);
   check(idsMax === IN_MAX,
     `KourosApi asks for tracks by id ${IN_MAX} at a time, the most Weave's 'in' filter reads (IN_MAX)`,
     `KourosApi.IDS_MAX is ${idsMax} but Weave's IN_MAX is ${IN_MAX}: rows past ${IN_MAX} in a piece would be silently missing`);
@@ -560,17 +581,17 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
     `every /api/… path in an app's Kotlin client is declared by that app or on the named list (${literalCount} literals; undeclared by design: ${apiApps.flatMap((a) => UNDECLARED_BY_DESIGN[a].map((e) => `${a} ${e.path}`)).join(', ')})`,
     `the native app calls a route its app doesn't declare:\n    ${problems.join('\n    ') || `only ${literalCount} /api/ literals found — the scan is not seeing the clients`}`);
   // A client is built for one app, inside that app's package, and no path is typed anywhere else.
-  const stray = walk(SRC, /\.kt$/).filter((f) => !apiApps.some((a) => f.startsWith(`${SRC}/${a}/`)))
+  const stray = sources.filter((f) => !apiApps.some((a) => inPkg(f, a)))
     .filter((f) => /"[^"]*\/api\/[a-z]/.test(stripCode(read(f))));
   // jkAuth's /auth/ paths live in auth/ only. An app's own route that happens to hold /auth/
   // (BeigeBoard's /api/auth/:provider, its calendar connections) is an /api/ path, held by the
   // declared-routes rule above.
-  const strayAuth = walk(SRC, /\.kt$/).filter((f) => !f.startsWith(`${SRC}/auth/`))
+  const strayAuth = sources.filter((f) => !inPkg(f, 'auth'))
     .filter((f) => [...stripCode(read(f)).matchAll(/"([^"]*\/auth\/[^"]*)"/g)].some((m) => !m[1].includes('/api/auth/')));
-  const clients = walk(SRC, /\.kt$/).flatMap((f) => [...stripCode(read(f)).matchAll(/AppApi\("([^"]*)"\)/g)].map((m) => ({ f, app: m[1] })));
-  const misplaced = clients.filter((c) => !apiApps.includes(c.app) || !c.f.startsWith(`${SRC}/${c.app}/`));
+  const clients = sources.flatMap((f) => [...stripCode(read(f)).matchAll(/AppApi\("([^"]*)"\)/g)].map((m) => ({ f, app: m[1] })));
+  const misplaced = clients.filter((c) => !apiApps.includes(c.app) || !inPkg(c.f, c.app));
   check(stray.length === 0 && strayAuth.length === 0 && clients.length >= 1 && misplaced.length === 0
-      && walk(SRC, /\.kt$/).every((f) => !/AppApi\((?!")/.test(stripCode(read(f)).replace(/class AppApi\(/, ''))),
+      && sources.every((f) => !/AppApi\((?!")/.test(stripCode(read(f)).replace(/class AppApi\(/, ''))),
     `an app's client is built in that app's own package (${clients.map((c) => c.app).join(', ')}), and no API path is typed outside one`,
     `an API path or client is in the wrong place: ${[...stray, ...strayAuth, ...misplaced.map((c) => `${c.f} builds AppApi("${c.app}")`)].join(', ') || 'AppApi is built from a non-literal app id'}`);
 
@@ -727,6 +748,164 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
     'CoreTest.kt, HudTest.kt or the Gradle wiring no longer reads one of native/{session-mode,session-state,session-command,hud-shelf,beigeboard-body,hud-order}-cases.json — the app and the web or server can drift apart');
 }
 
+// ── 7a. KourOS: screens only, and listening kept only with the notice ────────
+{
+  const MOD = 'native/android/kouros';
+  const kt = walk(`${MOD}/src/main`, /\.kt$/).map((p) => [p.split('/').pop(), stripCode(read(p))]);
+  const hits = (re) => kt.filter(([, s]) => re.test(s)).map(([f]) => f);
+  const reach = /\b(BearerClient|AppApi|SessionStore|HttpURLConnection|Http\.request|accessToken)\b|"[^"]*\/(api|auth)\//;
+  check(kt.length >= 8 && hits(reach).length === 0,
+    "KourOS's own module is screens: no token, no HTTP client and no API path outside :listen",
+    `KourOS reaches past :listen in ${hits(reach).join(', ') || 'nothing (too few files scanned)'}`);
+  const shell = shells.SHELLS.find((s) => s.module === 'kouros');
+  const bases = ['debug', 'release'].map((env) => shells.nativeConfig(shell, env));
+  check(bases.every((c) => JSON.stringify(c.apiBases.map((b) => b.app)) === '["kouros"]' && c.health.length === 0 && c.healthBearer === false),
+    'KourOS is given one API base, its own, and no health probes', 'the KourOS app is given an API base or probe besides its own');
+  // Signals.kt records nothing until an app allows it, and an app may only once it can show the
+  // notice and the switch: KourOS does both, jkOS Alpha neither.
+  const sig = stripCode(read(`${LISTEN}/src/main/java/net/jkos/app/alpha/kouros/Signals.kt`));
+  const allowers = ['ordeck', 'kouros', 'launcher'].filter((m) => walk(`native/android/${m}/src/main`, /\.kt$/).some((p) => /\bSignals\.allow\b/.test(stripCode(read(p)))));
+  check(/fun allow\(/.test(sig) && JSON.stringify(allowers) === '["kouros"]'
+      && hits(/\bSignals\.(accept|setRecording|answer|recording)|setRecording\(/).length >= 1,
+    'listening details are kept only by KourOS, the app with the notice and the switch',
+    `Signals.allow is called from ${JSON.stringify(allowers)}, or KourOS lost its switch`);
+}
+
+// ── 7b. The native launcher: jkOS Launcher ───────────────────────────────────
+// A home screen that holds a jkOS session: the same token rules as jkOS Alpha, scoped to its
+// jkos/ package, plus the permissions a launcher needs and nothing more.
+{
+  const MOD = 'native/android/launcher';
+  const man = stripXml(read(`${MOD}/src/main/AndroidManifest.xml`));
+  const perms = [...man.matchAll(/<uses-permission\b([^>]*)\/>/g)]
+    .filter((x) => !/tools:node="remove"/.test(x[1])).map((x) => (/android:name="([^"]+)"/.exec(x[1]) || [])[1]).sort();
+  const want = ['android.permission.ACCESS_COARSE_LOCATION', 'android.permission.EXPAND_STATUS_BAR', 'android.permission.INTERNET',
+    'android.permission.READ_CALENDAR', 'android.permission.REQUEST_DELETE_PACKAGES', 'android.permission.SET_WALLPAPER',
+    'android.permission.health.READ_STEPS', 'android.permission.health.READ_TOTAL_CALORIES_BURNED'];
+  check(JSON.stringify(perms) === JSON.stringify(want),
+    'jkOS Launcher asks for exactly its eight permissions (coarse location only, never fine; health read-only; SET_WALLPAPER for the still pictures)',
+    `jkOS Launcher permissions are ${JSON.stringify(perms)} — expected exactly ${JSON.stringify(want)}`);
+  const gradle = read(`${MOD}/build.gradle.kts`);
+  const allowed = [...((/val ALLOWED_PERMISSIONS = listOf\(([\s\S]*?)\)/.exec(gradle) || [])[1] || '')
+    .matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort();
+  check(JSON.stringify(allowed) === JSON.stringify(want)
+      && /SingleArtifact\.MERGED_MANIFEST/.test(gradle)
+      && /tasks\.matching \{ it\.name == "assemble\$cap" \}\.configureEach \{ dependsOn\(check\) \}/.test(gradle)
+      && /applicationId = shell\["package"\] as String/.test(gradle),
+    "jkOS Launcher's build refuses a merged manifest beyond the source's eight, and reads its applicationId from shells.json",
+    `${MOD}/build.gradle.kts: ALLOWED_PERMISSIONS is ${JSON.stringify(allowed)}, the merged-manifest check is unwired, or applicationId is a literal`);
+  const comps = [...man.matchAll(/<(activity|activity-alias|service|receiver|provider)\b([^>]*)>/g)].map(([, kind, attrs]) => ({
+    name: (/android:name="([^"]+)"/.exec(attrs) || [])[1], exported: /android:exported="true"/.test(attrs), attrs,
+  }));
+  const main = (/<activity\s+android:name="\.MainActivity"[\s\S]*?<\/activity>/.exec(man) || [''])[0];
+  check(/category\.HOME"/.test(main) && /category\.LAUNCHER"/.test(main),
+    'jkOS Launcher is a home app and has an icon of its own, so a fresh install can be found',
+    'MainActivity lost its HOME or its LAUNCHER filter: installed, it would show no icon');
+  const exported = comps.filter((c) => c.exported).map((c) => c.name).sort();
+  const alias = comps.find((c) => c.name === 'ViewPermissionUsageActivity');
+  check(JSON.stringify(exported) === JSON.stringify(['.HealthRationaleActivity', '.LiveRecordService', '.MainActivity', '.PinWidgetActivity', '.RedirectActivity', '.TonearmActivity',
+      '.tonearm.BridgeReceiver', '.tonearm.MediaWatcherService', '.tonearm.WatchListenerService', 'ViewPermissionUsageActivity'])
+      && !!alias && /android:permission="android\.permission\.START_VIEW_PERMISSION_USAGE"/.test(alias.attrs),
+    'jkOS Launcher exports only Home, the sign-in redirect, the widget pin request, the Health Connect rationale (its alias behind START_VIEW_PERMISSION_USAGE), the live wallpaper and Tonearm',
+    `jkOS Launcher exports ${JSON.stringify(exported)}, or the permission-usage alias lost its START_VIEW_PERMISSION_USAGE guard`);
+  // Tonearm. Notification access is the widest thing a person can hand this app, so it is held to
+  // the one use it is asked for: the system filters every notification out, and no code reads one.
+  const part = (n) => comps.find((c) => c.name === n)?.attrs || '';
+  check(/android:permission="android\.permission\.BIND_WALLPAPER"/.test(part('.LiveRecordService')),
+    'jkOS Launcher\'s live wallpaper is bound by the system alone (BIND_WALLPAPER)',
+    'LiveRecordService is exported without BIND_WALLPAPER, so any app could bind it');
+  const watcher = (/<service\s+android:name="\.tonearm\.MediaWatcherService"[\s\S]*?<\/service>/.exec(man) || [''])[0];
+  const allKt = walk(`${MOD}/src/main`, /\.kt$/).map((p) => stripCode(read(p))).join('\n');
+  check(/android:permission="android\.permission\.BIND_NOTIFICATION_LISTENER_SERVICE"/.test(part('.tonearm.MediaWatcherService'))
+      && /android:name="android\.service\.notification\.disabled_filter_types"\s+android:value="conversations\|alerting\|ongoing\|silent"/.test(watcher)
+      && !/onNotification(Posted|Removed)|activeNotifications|getActiveNotifications|snoozedNotifications|StatusBarNotification/.test(allKt),
+    'jkOS Launcher\'s media watcher is bound by the system alone, is handed no kind of notification, and no code reads one',
+    'MediaWatcherService lost its bind permission or its notification filter, or code reads notifications');
+  const bridgePerm = '${applicationId}.permission.BRIDGE';
+  const declared = (/<permission\b[^>]*>/.exec(man) || [''])[0];
+  const bridgeKt = stripCode(read(`${MOD}/src/main/java/net/jkos/launcher/tonearm/AppBridge.kt`));
+  check(part('.tonearm.BridgeReceiver').includes(`android:permission="${bridgePerm}"`)
+      && declared.includes(`android:name="${bridgePerm}"`) && /android:protectionLevel="signature"/.test(declared)
+      && (bridgeKt.match(/sendBroadcast\(/g) || []).length === 1 && /c\.sendBroadcast\([^\n]*, permission\(c\)\)/.test(bridgeKt),
+    "Tonearm's bridge hears from, and speaks to, only apps signed with this app's key",
+    "Tonearm's bridge lost its signature permission in one direction");
+  check(['MediaWatcherService', 'WatchListenerService', 'BridgeReceiver'].every((n) => /android:process=":tonearm"/.test(part(`.tonearm.${n}`)))
+      && /class WatchListenerService : WearableListenerService\(\)/.test(allKt) && !/\bonBind\b/.test(allKt),
+    'Tonearm listens in its own process, so a fault there leaves Home up; its watch door keeps the library\'s own caller check',
+    'a Tonearm listener runs in Home\'s process, or WatchListenerService no longer rests on WearableListenerService');
+  // Any app can start an exported activity: a pin request is checked against the phone's own
+  // providers, and accepted in one place, the person's press of Add.
+  const pin = stripCode(read(`${MOD}/src/main/java/net/jkos/launcher/PinWidgetActivity.kt`));
+  check(/getPinItemRequest\(intent\)/.test(pin) && /it\.isValid && it\.requestType ==/.test(pin) && /takeIf\(Widgets::offered\)/.test(pin)
+      && (pin.match(/\.accept\(/g) || []).length === 1 && (pin.match(/\badd\(req\)/g) || []).length === 1
+      && /Key\("[^"]*"[^\n]*\{ add\(req\) \}/.test(pin),
+    'jkOS Launcher places a pinned widget only from a valid request, for an installed provider, when the person presses Add',
+    'PinWidgetActivity accepts a request it has not checked, or without the person pressing Add');
+  // Matching the wallpaper makes Android re-tint itself, and an activity that doesn't take
+  // assetsPaths is torn down for it. Back would finish Home, and the next press rebuild it.
+  const homeAct = comps.find((c) => c.name === '.MainActivity')?.attrs || '';
+  const mainKt = stripCode(read(`${MOD}/src/main/java/net/jkos/launcher/MainActivity.kt`));
+  check(/android:configChanges="[^"]*\bassetsPaths\b[^"]*\buiMode\b|android:configChanges="[^"]*\buiMode\b[^"]*\bassetsPaths\b/.test(homeAct)
+      && /\bBackHandler\s*\{/.test(mainKt) && !/BackHandler\(enabled/.test(mainKt),
+    'jkOS Launcher\'s Home is never rebuilt by a re-tint, dark mode or Back',
+    'jkOS Launcher\'s MainActivity lost assetsPaths/uiMode from configChanges, or its BackHandler is conditional: Home would be destroyed and rebuilt');
+  const redirect = (/<activity\s+android:name="\.RedirectActivity"[\s\S]*?<\/activity>/.exec(man) || [''])[0];
+  const datas = [...redirect.matchAll(/<data\b[^>]*>/g)].map((x) => x[0]);
+  check(datas.length === 1 && /^<data android:scheme="\$\{applicationId\}" \/>$/.test(datas[0]),
+    "jkOS Launcher's sign-in redirect filter is exactly the scheme ${applicationId} (its jkAuth client id)",
+    `jkOS Launcher's RedirectActivity filter changed: ${datas.join(' ') || 'no <data>'}`);
+  const queries = (/<queries>([\s\S]*?)<\/queries>/.exec(man) || [])[1] || '';
+  check(!/<package\b|<provider\b/.test(queries) && [...queries.matchAll(/<intent>/g)].length === 5,
+    "jkOS Launcher's package visibility is launcher apps plus the four default-app intents, never a named package or provider",
+    'jkOS Launcher <queries> changed — its package visibility widened');
+
+  const kt = walk(`${MOD}/src/main`, /\.kt$/).map((p) => [p, stripCode(read(p))]);
+  const inPkg = kt.filter(([p]) => p.includes('/net/jkos/launcher/jkos/'));
+  const hits = (list, re) => list.filter(([, s]) => re.test(s)).map(([p]) => p.split('/').pop());
+  check(hits(kt, /\bWebView\b|android\.webkit|addJavascriptInterface/).length === 0,
+    'jkOS Launcher contains no WebView', `WebView in ${hits(kt, /\bWebView\b|android\.webkit/).join(', ')}`);
+  const writers = hits(inPkg, /SharedPreferences|getSharedPreferences|FileOutputStream|\.writeText\(|\.writeBytes\(|startWrite\(/);
+  check(writers.length === 1 && writers[0] === 'SessionStore.kt',
+    "in jkOS Launcher's jkos package only SessionStore.kt writes (Keystore-sealed): no token or jkOS data in SharedPreferences",
+    `jkOS data is written from ${writers.join(', ') || 'nowhere'} — only SessionStore.kt may`);
+  const leak = hits(kt.filter(([p]) => !p.includes('/jkos/')), /\bAuth\.accessToken\b|\bBearerClient\b|\bSessionStore\b|\bHttp\.request\b/);
+  check(leak.length === 0,
+    'outside the jkos package nothing in jkOS Launcher touches the token, the session store or the authed HTTP client',
+    `token-capable calls outside jkos/: ${leak.join(', ')}`);
+  const clients = [...inPkg.flatMap(([, s]) => [...s.matchAll(/BearerClient\("[^"]*"\)\s*\{\s*(".*?\/")\s*\}/g)].map((m) => m[1].trim()))];
+  check(clients.length === 2 && clients.every((r) => /^"\$\{Auth\.config\.(apiBases\.getValue\("beigeboard"\)\}\/api\/|authOrigin\}\/auth\/)"$/.test(r)),
+    "jkOS Launcher's two Bearer clients are rooted at the derived BeigeBoard API base and jkAuth's /auth/ — nowhere else",
+    `jkOS Launcher BearerClient roots: ${JSON.stringify(clients)}`);
+  const store = inPkg.find(([p]) => p.endsWith('SessionStore.kt'))?.[1] || '';
+  check(/KeystoreBox\("net\.jkos\.launcher\.session"\)/.test(store) && /context\.noBackupFilesDir/.test(store)
+      && [...store.matchAll(/out\.write\(([^\n]*)\)/g)].every((x) => /^box\.seal\(/.test(x[1])),
+    "jkOS Launcher's session is sealed under its own Keystore key, in noBackupFilesDir",
+    "jkOS Launcher's SessionStore lost its own Keystore alias, left noBackupFilesDir, or writes unsealed bytes");
+  // Plex. Its token opens the person's whole Plex account and has no end date, so: one file is
+  // written, sealed; one function speaks, only where plexHost allows; the token rides in a header.
+  const plexPkg = kt.filter(([p]) => p.includes('/net/jkos/launcher/plex/'));
+  const plex = plexPkg.map(([, s]) => s).join('\n');
+  const plexStore = (/internal class PlexStore[\s\S]*/.exec(plex) || [''])[0];
+  check(/KeystoreBox\("net\.jkos\.launcher\.plex"\)/.test(plexStore) && /noBackupFilesDir, "plex\.bin"/.test(plexStore)
+      && /val sealed = box\.seal\(/.test(plexStore) && [...plexStore.matchAll(/out\.write\(([^\n;]*)\)/g)].map((x) => x[1]).join() === 'sealed'
+      && (plex.match(/"token"/g) || []).length === 4 && !/SharedPreferences|\bLog\.|println/.test(plex),
+    "jkOS Launcher's Plex sign-in is kept only sealed under its own Keystore key, in noBackupFilesDir, and is never logged",
+    "jkOS Launcher's PlexStore lost its Keystore alias or noBackupFilesDir, writes unsealed bytes, or the Plex token is written or logged elsewhere");
+  const wire = (/private fun fetch\([\s\S]*?\n    \}/.exec(plex) || [''])[0];
+  check(/\{\s*if \(!plexHost\(url\)\) throw/.test(wire) && /instanceFollowRedirects = false/.test(wire)
+      && (plex.match(/openConnection|openStream|\bSocket\(/g) || []).length === 1 && /openConnection/.test(wire)
+      && (plex.match(/X-Plex-Token/g) || []).length === 1 && /setRequestProperty\("X-Plex-Token", token\)/.test(wire)
+      && /u\.scheme == "https" && u\.userInfo == null && \(u\.host == "plex\.tv" \|\| u\.host\.endsWith\("\.plex\.direct"\)\)/.test(plex),
+    "jkOS Launcher's Plex token leaves only in a header, only over https to plex.tv or *.plex.direct, and follows no redirect",
+    'the Plex client has a second way out, puts its token in an address, follows redirects, or plexHost was widened');
+  check(/account\("DELETE", "\/users\/signout"/.test(plex) && !/fetch\("(?!GET)/.test(plex) && !/"(PUT|PATCH)"/.test(plex)
+      && [...plex.matchAll(/account\("(POST|DELETE)", "([^"?]*)/g)].map((x) => x[1] + x[2]).sort().join() === 'DELETE/users/signout,POST/pins',
+    'jkOS Launcher only reads from Plex: it writes nothing there but the sign-in PIN and the sign-out, which ends the token',
+    'the Plex client changes something at Plex besides signing in and out, or signing out no longer ends the token');
+  const plexLeak = hits(kt.filter(([p]) => !p.includes('/plex/')), /\bPlexStore\b|\bPlexServer\b|\bKept\b|X-Plex-Token/);
+  check(plexLeak.length === 0, 'outside the plex package nothing in jkOS Launcher touches the Plex token or its store', `Plex token in reach of: ${plexLeak.join(', ')}`);
+}
+
 // ── 8. Native sign-in reaches the right jkAuth, through the edge ─────────────
 {
   const stagingCompose = read('apps/jkauth/docker-compose.staging.yml');
@@ -773,7 +952,7 @@ const policy = require(resolve(root, 'native/desktop/src/policy.js'));
       const file = env === 'debug' ? 'weave-proxy-staging.conf' : 'weave-proxy.conf';
       const host = new URL(c.portalUrl).host;
       const block = (new RegExp(`server_name\\s+${host.replace(/\./g, '\\.')};([\\s\\S]*?)(?=server_name|$)`).exec(standalone) || [])[1] || '';
-      if (!block.includes(`include /etc/nginx/${file};`)) healthProblems.push(`${host}'s server block doesn't include ${file}, where its ${env} probes are routed`);
+      if (c.health.length && !block.includes(`include /etc/nginx/${file};`)) healthProblems.push(`${host}'s server block doesn't include ${file}, where its ${env} probes are routed`);
       for (const h of c.health) {
         probes++;
         const path = new URL(h.url).pathname;

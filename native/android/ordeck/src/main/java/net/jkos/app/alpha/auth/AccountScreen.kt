@@ -208,7 +208,7 @@ private fun DeviceRow(dev: Device, busy: Boolean, revoke: () -> Unit) {
                         dev.isThisDevice -> "This device"
                         dev.clientId == null -> "A browser"
                         dev.clientId == Auth.config.clientId -> "jkOS Alpha on another device"
-                        else -> dev.clientId
+                        else -> dev.clientId.orEmpty()
                     },
                     style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (dev.revoked) Jk.face.faint else if (dev.isThisDevice) Jk.face.accent else Jk.face.ink,

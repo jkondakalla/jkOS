@@ -23,6 +23,15 @@ robolectric = "4.17"
 # offers 13921718-2-i7, a rebuild published with 4.18; it moves with Robolectric, never alone.
 robolectricAndroidAll = "16-robolectric-13921718-i7"
 roborazzi = "1.77.0"
+# :launcher — jkOS Launcher. Health Connect for two daily totals; profileinstaller compiles the
+# libraries' bundled baseline profiles on a sideloaded install, which is most of a Compose home
+# screen's cold-start time.
+healthConnect = "1.1.0"
+profileinstaller = "1.4.1"
+# Tonearm inside :launcher — the only way a phone app reaches its watch app (Wear Data Layer).
+playServicesWearable = "19.0.0"
+# Not used in code: play-services brings Fragment 1.1, whose old callbacks break permission results.
+fragment = "1.8.8"
 
 [libraries]
 androidbrowserhelper = { module = "com.google.androidbrowserhelper:androidbrowserhelper", version.ref = "androidbrowserhelper" }
@@ -35,9 +44,15 @@ androidx-browser = { module = "androidx.browser:browser", version.ref = "browser
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-foundation = { module = "androidx.compose.foundation:foundation" }
+health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
+play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
+coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-android-all = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidAll" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
@@ -46,4 +61,5 @@ compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

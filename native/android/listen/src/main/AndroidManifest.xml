@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares nothing: each app names its own permissions and components, so its manifest is the
+     whole list. -->
+<manifest />

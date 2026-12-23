@@ -273,7 +273,7 @@ class AudienceTest {
     }
 
     @Test fun aUserGetsEveryTabInOrder() {
-        val aud = setOf("auth", "beigeboard", "ordeck", "lazuros", "kouros")
+        val aud = setOf("auth", "beigeboard", "ordeck", "jkdeploy", "kouros")
         assertEquals(listOf(Tab.Home, Tab.App("beigeboard"), Tab.App("kouros"), Tab.Account), Tabs.forAud(aud, apiApps))
     }
 
@@ -285,8 +285,8 @@ class AudienceTest {
     }
 
     @Test fun anAppTheBuildHasNoBaseForGetsNoTab() {
-        // LazurOS is in a user's aud but this build has no API base for it.
-        assertEquals(listOf(Tab.Home, Tab.Account), Tabs.forAud(setOf("auth", "ordeck", "lazuros"), emptyList()))
+        // jkDeploy is in a user's aud but this build has no API base for it.
+        assertEquals(listOf(Tab.Home, Tab.Account), Tabs.forAud(setOf("auth", "ordeck", "jkdeploy"), emptyList()))
     }
 }
 

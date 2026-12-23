@@ -245,7 +245,7 @@ class ScreensTest {
     )
     private val hudSystems = net.jkos.app.alpha.ordeck.SystemsState(listOf(
         net.jkos.app.alpha.ordeck.Systems.row("auth", true, 12, null), net.jkos.app.alpha.ordeck.Systems.row("beigeboard", true, 18, null),
-        net.jkos.app.alpha.ordeck.Systems.row("kouros", true, 24, null), net.jkos.app.alpha.ordeck.Systems.row("lazuros", true, 30, """{"compute_online":false}"""),
+        net.jkos.app.alpha.ordeck.Systems.row("kouros", true, 24, null), net.jkos.app.alpha.ordeck.Systems.row("jkdeploy", true, 30, """{"degraded":"busy"}"""),
     ))
     private val user = net.jkos.app.alpha.auth.User(1, "jag@example.test", "Jag", "admin")
 

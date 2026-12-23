@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  KourOS — music and audiobooks (Compose UI, Media3 playback, no WebView).
+
+  The same least privilege as jkOS Alpha, and check:native holds both to it:
+   • Four permissions: INTERNET, FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK (it plays
+     with the screen off) and WAKE_LOCK. Media3's merged-in ACCESS_NETWORK_STATE is removed.
+   • Three exported components: the launcher icon, the sign-in redirect, and the media session that
+     the lock screen, Bluetooth and the system bind to.
+   • No backup and no device transfer of the sealed session; https and system CAs only.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+    <application
+        android:name=".KourosApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.KourOS">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Where jkAuth's sign-in returns: <applicationId>:/oauth2redirect (RFC 8252 §7.1). Only the
+             scheme is in the filter; the path, the state and the PKCE verifier are checked in code
+             (RedirectActivity → Auth.completeSignIn). -->
+        <activity
+            android:name=".RedirectActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.KourOS.Redirect">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="net.jkos.app.alpha.kouros.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

@@ -30,15 +30,13 @@ object Systems {
 
     /**
      * An up-but-degraded reason from a health body, or null for plain healthy (the web's
-     * degradedReason): a generic `degraded` (a string, or true), and LazurOS's
-     * `compute_online: false`. Anything that isn't a JSON object is plain healthy.
+     * degradedReason): a `degraded` (a string, or true). Anything that isn't a JSON object is plain healthy.
      */
     fun degradedReason(body: String?): String? {
         val o = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
         val d = o.opt("degraded")
         if (d is String && d.isNotEmpty()) return d
         if (d == true) return "degraded"
-        if (o.has("compute_online") && o.opt("compute_online") == false) return "gpu asleep"
         return null
     }
 

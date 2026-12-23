@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A record (ink ramp) with an accent label and the tonearm; inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#333333" android:pathData="M54,24a30,30 0 1,0 0.01,0z" />
+    <path android:strokeColor="#555555" android:strokeWidth="0.8" android:pathData="M54,30a24,24 0 1,0 0.01,0z" />
+    <path android:strokeColor="#555555" android:strokeWidth="0.8" android:pathData="M54,36a18,18 0 1,0 0.01,0z" />
+    <path android:fillColor="#7FB7FF" android:pathData="M54,43a11,11 0 1,0 0.01,0z" />
+    <path android:fillColor="#000000" android:pathData="M54,52a2,2 0 1,0 0.01,0z" />
+    <path android:strokeColor="#ECEBE7" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M75,27 L66,52" />
+    <path android:fillColor="#ECEBE7" android:pathData="M75,24a3,3 0 1,0 0.01,0z" />
+</vector>

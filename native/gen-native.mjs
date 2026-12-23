@@ -144,7 +144,7 @@ ${cfg.apiBases.map((b) => `        <item>${androidString(b.base)}</item>`).join(
     <!-- The web portal the home screen mirrors: opened in the browser to arrange the HUD. -->
     <string name="portal_url">${androidString(cfg.portalUrl)}</string>
     <!-- The systems card's probes, the web card's own URLs. Parallel: health_apps[i] is read
-         at health_urls[i]. ai_apps are the probes the LazurOS kill switch hides. The token goes
+         at health_urls[i]. ai_apps are the probes the AI kill switch hides. The token goes
          with a probe only when health_bearer is true: the staging edge gates these, production's
          are open (check:native holds both). -->
     <string-array name="health_apps">
@@ -187,9 +187,10 @@ const homes = androidShells().filter((s) => s.android === 'home')
 if (homes.length !== 1) throw new Error(`gen-native: exactly one home shell expected, found ${homes.length}`)
 const home = homes[0]
 const natives = androidShells().filter((s) => s.android === 'native')
-// A native app's Gradle module is named after its start app, so two native shells of one
-// app would collide in one module. Refuse rather than let the second overwrite the first.
-const moduleOf = (s) => s.start
+// A native app's Gradle module is named after its start app unless its row names one, so two
+// native shells of one app would collide in one module. Refuse rather than let the second
+// overwrite the first.
+const moduleOf = (s) => s.module || s.start
 const dupModule = natives.map(moduleOf).find((m, i, all) => all.indexOf(m) !== i)
 if (dupModule) throw new Error(`gen-native: two native shells share module '${dupModule}'`)
 for (const m of natives.map(moduleOf)) {

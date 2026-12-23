@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty on purpose. Each app's generated shell.xml (native/gen-native.mjs) overrides every one of
+     these; an app without it has no address to send a token to. -->
+<resources>
+    <string name="app_name" />
+    <string name="channel" />
+    <string name="environment" />
+    <string name="auth_origin" />
+    <string name="client_id" />
+    <string name="redirect_uri" />
+    <string name="portal_url" />
+    <string-array name="api_apps" />
+    <string-array name="api_bases" />
+    <string-array name="health_apps" />
+    <string-array name="health_urls" />
+    <string-array name="ai_apps" />
+    <bool name="health_bearer">false</bool>
+</resources>

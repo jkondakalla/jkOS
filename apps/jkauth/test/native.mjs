@@ -164,11 +164,18 @@ try {
   }
   ok('native-clients.json lists a staging and a production client', !!STAGING && !!PRODUCTION
     && STAGING.redirect_uri === `${STAGING.client_id}:/oauth2redirect`);
-  // One app for the suite: jkOS Alpha, whose consent rests on ORDECK being in the person's
-  // `aud`. The list is generated from native/shells.js, so this pins what the generator wrote.
-  ok('the client is jkOS Alpha: the package is the client id, and the app it enters is ORDECK',
-    CLIENTS.length === 2 && STAGING.client_id === 'net.jkos.app.alpha.staging' && PRODUCTION.client_id === 'net.jkos.app.alpha'
-      && STAGING.app === 'ordeck' && PRODUCTION.app === 'ordeck', JSON.stringify(CLIENTS));
+  // Three native apps, each one staging and one production client. jkOS Alpha and jkOS Launcher
+  // consent on ORDECK being in the person's `aud`, the KourOS app on KourOS. The list is generated
+  // from native/shells.js, so this pins exactly what the generator wrote — a fourth app fails here.
+  const want = [
+    ['net.jkos.app.alpha.staging', 'staging', 'ordeck'], ['net.jkos.app.alpha', 'production', 'ordeck'],
+    ['net.jkos.launcher.staging', 'staging', 'ordeck'], ['net.jkos.launcher', 'production', 'ordeck'],
+    ['net.jkos.kouros.app.staging', 'staging', 'kouros'], ['net.jkos.kouros.app', 'production', 'kouros'],
+  ];
+  ok('the clients are jkOS Alpha, jkOS Launcher and KourOS: each package is its client id, and each enters its own app',
+    CLIENTS.length === want.length && want.every(([id, env, app], i) => CLIENTS[i].client_id === id && CLIENTS[i].env === env
+      && CLIENTS[i].redirect_uri === `${id}:/oauth2redirect` && CLIENTS[i].app === app)
+      && STAGING.client_id === 'net.jkos.app.alpha.staging' && PRODUCTION.client_id === 'net.jkos.app.alpha', JSON.stringify(CLIENTS));
 
   // Two people: the first registration is the admin, the second an ordinary user.
   const admin = browser(), user = browser();

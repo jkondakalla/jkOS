@@ -103,7 +103,6 @@ fun TrackRow(
     }
 }
 
-val Track.durationMs: Long get() = (durationSec * 1000).toLong()
 
 /** "Artist — Album", or whichever of the two the track has. */
 fun Track.byline(): String = listOfNotNull(artist ?: albumArtist, album).filter { it.isNotEmpty() }.joinToString(" — ")

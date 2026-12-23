@@ -72,144 +72,6 @@ import net.jkos.app.alpha.look.*
 // player here or sends the session a command. So the two can't drift apart, and the renders draw
 // the real screens from sample values.
 
-/** A sleep timer as the face shows it: its mode, and for a timed one what's left. */
-data class SleepView(val mode: String = SleepState.OFF, val remainingMs: Long? = null) {
-    val on get() = mode != SleepState.OFF
-    val label get() = when {
-        mode == SleepState.CHAPTER -> "End of chapter"
-        on -> formatTime(remainingMs ?: 0)
-        else -> "Sleep"
-    }
-}
-
-/** What the player's face shows, local or remote. A book's times are the whole book's. */
-data class PlayerFace(
-    val title: String,
-    val artist: String,
-    val album: String,
-    /** The album's artist: the album page is found by it. */
-    val albumArtist: String,
-    val coverId: Long?,
-    val trackId: Long?,
-    /** The book playing (null: a track): its id, chapters and length. */
-    val book: BookInfo?,
-    val playing: Boolean,
-    val buffering: Boolean,
-    val durationMs: Long,
-    val hasNext: Boolean,
-    val hasPrevious: Boolean,
-    val shuffle: Boolean,
-    val canShuffle: Boolean,
-    /** Player.REPEAT_MODE_*. */
-    val repeat: Int,
-    /** "3 of 14" for a track; a book shows its chapter instead. */
-    val place: String,
-    val upNext: QueueEntry?,
-    val rate: Float,
-    val sleep: SleepView,
-    val error: String?,
-    /** The other device's name while this phone is its remote; null when this phone plays. */
-    val output: String?,
-)
-
-/** Every verb of the face. Local: the player here. Remote: a command to the session's output. */
-interface PlayerControls {
-    fun toggle()
-    /** For a book, a position in the whole book. */
-    fun seek(ms: Long)
-    fun next()
-    fun previous()
-    /** A book's ±30 s. */
-    fun skip(deltaMs: Long)
-    /** A book's chapter on or back. */
-    fun chapter(next: Boolean)
-    fun shuffle(on: Boolean)
-    fun repeat(mode: Int)
-    /** A book's rate, one preset on. */
-    fun rate()
-    fun sleep(mode: String)
-    fun retry()
-    /** Keep this track playing and make a station around it the rest of the queue. A note for the listener. */
-    suspend fun station(seedTrackId: Long): String
-}
-
-/** Draws a face without a player (the renders). */
-object NoControls : PlayerControls {
-    override fun toggle() {}
-    override fun seek(ms: Long) {}
-    override fun next() {}
-    override fun previous() {}
-    override fun skip(deltaMs: Long) {}
-    override fun chapter(next: Boolean) {}
-    override fun shuffle(on: Boolean) {}
-    override fun repeat(mode: Int) {}
-    override fun rate() {}
-    override fun sleep(mode: String) {}
-    override fun retry() {}
-    override suspend fun station(seedTrackId: Long) = ""
-}
-
-/** The player here, through its MediaController. Reads the player's live state at each call. */
-class LocalControls(private val c: MediaController) : PlayerControls {
-    private fun book() = c.currentMediaItem?.bookInfo()
-    private fun global(b: BookInfo) = b.offsetMs + c.currentPosition
-
-    override fun toggle() { if (c.isPlaying) c.pause() else { if (c.playerError != null) c.prepare(); c.play() } }
-    override fun seek(ms: Long) { val b = book(); if (b != null) c.seekBook(b, ms) else c.seekTo(ms.coerceAtLeast(0)) }
-    // Through the session's player, so a book's next is its next chapter here exactly as on a headset.
-    override fun next() { c.seekToNext() }
-    override fun previous() { c.seekToPrevious() }
-    override fun skip(deltaMs: Long) { book()?.let { b -> c.seekBook(b, global(b) + deltaMs) } ?: c.seekTo((c.currentPosition + deltaMs).coerceAtLeast(0)) }
-    override fun chapter(next: Boolean) { book()?.let { c.chapterStep(it, next) } }
-    override fun shuffle(on: Boolean) { c.shuffleModeEnabled = on }
-    override fun repeat(mode: Int) { c.repeatMode = mode }
-    override fun rate() { val r = Rates.next(c.playbackParameters.speed); BookRate.set(r); c.setPlaybackSpeed(r) }
-    override fun sleep(mode: String) { val b = book(); SleepTimer.set(mode, System.currentTimeMillis(), b?.layoutChapterEnd(global(b))) }
-    override fun retry() { c.prepare(); c.play() }
-    override suspend fun station(seedTrackId: Long): String = when (val r = attempt { KourosApi.radio(seedTrackId) }) {
-        is Load.Ready -> { c.continueAsStation(seedTrackId, r.value); if (r.value.isEmpty()) "No station for this track yet." else "Station: ${r.value.size} tracks queued." }
-        is Load.Failed -> r.message
-        Load.Loading -> ""
-    }
-}
-
-/** This phone's player as a face. */
-fun localFace(now: NowPlaying, sleep: SleepState, nowMs: Long): PlayerFace = PlayerFace(
-    title = now.title,
-    artist = now.artist,
-    album = now.album.takeIf { now.book == null } ?: "",
-    albumArtist = now.albumArtist,
-    coverId = now.coverId,
-    trackId = now.trackId,
-    book = now.book,
-    playing = now.isPlaying,
-    buffering = now.buffering,
-    durationMs = now.book?.totalMs ?: now.durationMs,
-    hasNext = now.hasNext,
-    hasPrevious = now.hasPrevious,
-    shuffle = now.shuffle,
-    canShuffle = now.canShuffle,
-    repeat = now.repeat,
-    place = now.place,
-    upNext = now.upNext,
-    rate = now.rate,
-    sleep = SleepView(sleep.mode, sleep.remainingMs(nowMs)),
-    error = now.error,
-    output = null,
-)
-
-/** The phone's own player, ticking: the face, where it is, and its controls; null while nothing is queued. */
-@Composable
-private fun rememberLocal(controller: MediaController?, now: NowPlaying?): Triple<PlayerFace, Long, PlayerControls>? {
-    val sleep by SleepTimer.state.collectAsState()
-    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(sleep) { while (sleep.deadlineMs != null) { clock = System.currentTimeMillis(); delay(1000) } }
-    val position = rememberPosition(controller, now?.isPlaying == true)
-    if (now == null || controller == null) return null
-    val controls = remember(controller) { LocalControls(controller) }
-    return Triple(localFace(now, sleep, clock), (now.book?.offsetMs ?: 0L) + position, controls)
-}
-
 // ── Now Playing ────────────────────────────────────────────────────────────────
 
 @Composable
@@ -230,8 +92,9 @@ fun NowPlayingScreen(controller: MediaController?, now: NowPlaying?, onBack: () 
             onQueue = { push(KourosScreen.QueuePage) },
             onBook = face.book?.let { b -> { push(KourosScreen.BookPage(b.bookId, face.title)) } },
         )
-        if (face.book != null) {
-            BookFace(face, face.book, position, controls, onDevices = { devices = true })
+        val book = face.book
+        if (book != null) {
+            BookFace(face, book, position, controls, onDevices = { devices = true })
         } else {
             TrackFace(
                 face, position, controls,

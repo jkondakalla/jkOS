@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kraft stock behind the first frame; MainActivity repaints it to the chosen face before
+         Compose draws, so a cold start never flashes another colour. -->
+    <color name="paper">#E6DCC4</color>
+
+    <style name="Theme.Launcher" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.Launcher.Redirect" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

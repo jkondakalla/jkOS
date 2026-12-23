@@ -54,7 +54,9 @@ const STAGING_SUFFIX = '.staging'
  *            client id and its redirect scheme (nativeConfig, below), so jkAuth's list of
  *            native clients is generated from this table too.
  *
- * channel    (native only) the release channel the app is labelled with ('alpha'): shown in
+ * module     (native only) the Gradle module, when it isn't named after the start app — a
+ *            second native shell of one app needs its own (jkOS Launcher is `:launcher`).
+ * channel    (native only) the release channel the app is labelled with ('alpha', 'beta2W'): shown in
  *            the app and appended to its versionName.
  * start      the app the shell opens on (a suite-manifest id).
  * reach      'suite' — every suite app with its own production origin (derived, below);
@@ -93,6 +95,24 @@ const SHELLS = [
     start: 'ordeck', reach: 'suite',
     android: 'native', channel: 'alpha',
   },
+  {
+    // A phone's everyday home screen: the device's apps on a colour e-ink face, the phone's own
+    // calendar, weather and Health Connect, and the person's BeigeBoard day beside them. Unlike
+    // jkOS Home (a kiosk WebView of ORDECK) it is native, and it reaches BeigeBoard alone —
+    // least privilege: its Bearer token is never sent to any other app.
+    id: 'jkos-launcher', name: 'jkOS Launcher', package: 'net.jkos.launcher',
+    start: 'ordeck', reach: ['beigeboard'], module: 'launcher',
+    android: 'native', channel: 'beta2W',
+  },
+  {
+    // KourOS as an app of its own, the one meant to replace Plexamp: music and audiobooks, with a
+    // look of its own. It shares its player and sign-in with jkOS Alpha (:listen) and reaches
+    // KourOS alone. It installs beside the KourOS TWA until that one retires. ⚠️ Once a build of
+    // it is release-signed the package can never change.
+    id: 'kouros-app', name: 'KourOS', package: 'net.jkos.kouros.app',
+    start: 'kouros', reach: [], module: 'kouros',
+    android: 'native', channel: 'alpha',
+  },
 ]
 
 /* ── derivations ────────────────────────────────────────────────────────────── */
@@ -110,7 +130,7 @@ function app(id) {
 /** Origin of a URL string, e.g. 'https://staging.jkos.net/deploy/' → 'https://staging.jkos.net'. */
 const originOf = (url) => new URL(url).origin
 
-/** Suite apps with their OWN production origin — not origin-less (LazurOS), not the staging
+/** Suite apps with their OWN production origin — not origin-less (an internal gateway), not the staging
  *  shell, and not an app that lives under the staging origin (jkDeploy). The set a
  *  `reach: 'suite'` shell may keep inside itself. */
 function suiteApps() {
@@ -172,7 +192,8 @@ const REDIRECT_PATH = ':/oauth2redirect'
 /**
  * Everything a NATIVE shell needs in one environment. The same derivation as shellConfig:
  * a debug build is the staging app, against staging.jkos.net.
- *   apiBases     one { app, base } per reached app that HAS an API (suite-manifest `api`),
+ *   apiBases     one { app, base } per reached app that HAS an API and declares something to call on
+ *                it (suite-manifest `api`, and `capabilities` or `datasets`: ExtrudOS declares none),
  *                in suite-manifest order — `${base}/api/...`. On staging that is
  *                `https://staging.jkos.net/<id>`, the path the web app's own client uses; in
  *                production it is the app's own origin. These are the only hosts and paths
@@ -185,7 +206,7 @@ const REDIRECT_PATH = ':/oauth2redirect'
  *   health       the systems card's probes: every suite app with a health path, in the
  *                manifest's probe order, on the portal's origin — exactly the URLs the web's
  *                systems card reads (ORDECK's useSystems, same-origin through the edge). `ai`
- *                marks a probe the LazurOS kill switch hides, as the web's probeApps does.
+ *                marks a probe the AI kill switch hides, as the web's probeApps does.
  *   healthBearer whether the token goes with a health probe. On staging every probe passes the
  *                edge's admin gate (`auth_request`, which reads the Bearer); in production the
  *                /health/<peer> routes are open and nothing reads a token there, so none is
@@ -197,19 +218,21 @@ function nativeConfig(shell, env) {
   const cfg = shellConfig(shell, env)
   const staging = env === 'debug'
   const portal = originOf(cfg.startUrl)
+  const hud = shell.start === 'ordeck'
   return {
     applicationId: cfg.applicationId,
     name: cfg.name,
     channel: shell.channel,
     environment: staging ? 'staging' : 'production',
-    apiBases: reachIds(shell).map((id) => byId.get(id)).filter((a) => a.api)
+    apiBases: reachIds(shell).map((id) => byId.get(id)).filter((a) => a.api && (a.capabilities || a.datasets))
       .map((a) => ({ app: a.id, base: (staging ? STAGING_ORIGIN + stagingPathOf(a.id) : app(a.id).origin).replace(/\/$/, '') })),
     authOrigin: staging ? STAGING_ORIGIN : originOf(app('auth').origin),
     clientId: cfg.applicationId,
     redirectUri: cfg.applicationId + REDIRECT_PATH,
     portalUrl: cfg.startUrl,
-    health: APPS.filter((a) => healthPathOf(a)).map((a) => ({ app: a.id, url: portal + healthPathOf(a), ai: !!a.ai })),
-    healthBearer: staging,
+    // Only an app that draws the HUD's Systems card probes the suite; any other gets none.
+    health: hud ? APPS.filter((a) => healthPathOf(a)).map((a) => ({ app: a.id, url: portal + healthPathOf(a), ai: !!a.ai })) : [],
+    healthBearer: hud && staging,
   }
 }
 
