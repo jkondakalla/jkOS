@@ -4,6 +4,7 @@
 // this (see grantableScopes in scopes.js). Regenerate after changing any capability's
 // `scopes`; `pnpm check:scopes` fails while it is stale.
 module.exports = Object.freeze({
+  angelos: Object.freeze(["angelos:write"]),
   beigeboard: Object.freeze(["beigeboard:write"]),
   kouros: Object.freeze(["kouros:admin","kouros:write"]),
   lazuros: Object.freeze(["lazuros:write"]),

@@ -25,7 +25,8 @@ jkOS/
 │   ├── beigeboard/       tasks/goals/routines SPA + Node backend
 │   ├── kouros/            music + audiobook SPA + Node backend
 │   ├── lazuros/           AI job queue, Node backend, no page of its own
-│   └── extrudos/          the 3D printer: live view, control, failure watcher (admin only)
+│   ├── extrudos/          the 3D printer: live view, control, failure watcher (admin only)
+│   └── angelos/           the news: one written report per story, with its sources
 ├── packages/@jkos/
 │   ├── auth-middleware   Express JWT verify — the one place every backend checks a token
 │   ├── auth-client       frontend auth + preferences hook, theme appliers
@@ -302,7 +303,9 @@ normal state, so `/health` and job polling never wake it.
 
 - **Every capability is async:** `202 { job_id }`, then the `jobs` dataset until it ends
   ([WEAVE.md § 3.1](agents/WEAVE.md)). They are `query`, `parse-task`, `breakdown-goal`,
-  `parse-document`, `widget-generate` and `converse`.
+  `parse-document`, `widget-generate`, `write-report` and `converse`.
+- **`write-report` is checked by code, not trusted** (`src/report.js`, AC-18): what no source says is
+  dropped.
 - **It writes to no other app.** A proposed task reaches BeigeBoard only when the person adds it,
   from the browser, with their own session.
 - **The assistant** (ORDECK's `assistant` card) is `@jkos/harness` running in the browser. It gives
@@ -324,6 +327,19 @@ WebRTC camera, decoded by ffmpeg.
   shared views changes both.
 - **One environment only:** two watchers would both pause the same print, so `PRINTER_HOST` is set
   in production or staging, never both.
+
+**AngelOS** (`apps/angelos`, port 3014) is the news. It reads about 80 outlets' public feeds, groups the
+articles that tell the same story, and keeps one report per story with its sources beside it.
+
+- **Nothing runs on a schedule.** The feeds are read when somebody asks for stories and the last
+  round is over ten minutes old. Articles stay 7 days.
+- **Reports are asked for, not made ahead.** `POST /api/reports` is the only call that can wake the
+  PC. The server gathers up to a dozen sources, opens article pages only on hosts in `sources.js`'s
+  `OPEN` list and only where `robots.txt` allows, and asks LazurOS's `write-report` with the reader's own
+  session. With the AI off or out of reach the report is the outlets' own sentences, marked as such.
+- **AP and Reuters publish no feeds.** Their headlines come from Google News' feed for each site. The
+  links pass through Google, and Google allows that feed for personal, non-commercial use only.
+- **Where an outlet leans** (`sources.js`) is an estimate typed in by hand, shown as one.
 
 There is exactly one AI-related user preference in the suite, `preferences.ai.enabled`
 (owned by jkAuth, read by other apps only to hide their own AI surfaces).

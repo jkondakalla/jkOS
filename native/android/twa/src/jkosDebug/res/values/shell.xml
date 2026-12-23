@@ -15,4 +15,5 @@
     <string name="shortcut_beigeboard">BeigeBoard</string>
     <string name="shortcut_kouros">KourOS</string>
     <string name="shortcut_extrudos">ExtrudOS</string>
+    <string name="shortcut_angelos">AngelOS</string>
 </resources>

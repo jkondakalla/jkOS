@@ -78,6 +78,14 @@ const APPS = [
     edge: 'standard',
   },
   {
+    // The news, summed up: about eighty outlets' feeds, one report per story, written by LazurOS.
+    id: 'angelos', name: 'AngelOS', origin: 'https://angelos.jkos.net',
+    allowedRoles: ['user', 'admin'],
+    upstream: 'angelos-app:3014', health: true, api: true,
+    capabilities: true, datasets: true,
+    edge: 'standard',
+  },
+  {
     // WV-8: jkDeploy was absent from the directory entirely, so "deploy staging"
     // could not be a HUD button and the portal had no way to know the deploy
     // controller exists — a system nobody can see from the system that lists the
@@ -259,6 +267,7 @@ const TEST_PORTS = Object.freeze({
   'suite-prober:roundtrip': 3994,
   'lazuros:lazuros.smoke': 3995,
   'extrudos:extrudos.smoke': 3979,
+  'angelos:angelos.smoke': 3978,
 })
 
 /** Every port with its claimant — container service ports (from `upstream`) plus

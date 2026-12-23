@@ -167,6 +167,22 @@ try {
   ok((await req('POST', '/api/converse', A, { messages: [{ role: 'root', content: 'x' }], tools: TOOLS })).status === 400, 'an unknown role is refused');
   ok((await req('POST', '/api/converse', A, { messages: [{ role: 'user', content: 'x'.repeat(LIMITS.converse) }], tools: TOOLS })).status === 400, 'a conversation over the limit is refused');
 
+  // ── A news report: held against its sources, never taken on trust ──────────
+  const SOURCES = '[1] AP: Bridge closes\nThe harbor bridge closed on Monday after inspectors found 14 cracks. "We found damage we could not leave open," said Mayor Ana Ruiz.\n\n[2] Reuters: Harbor bridge shut\nThe harbor bridge will stay closed for 6 weeks while engineers repair the steel, officials said.';
+  pc.answer = () => ({
+    summary: 'The harbor bridge is closed after inspectors found 14 cracks. Some 900 drivers are stranded.',
+    points: [{ text: 'Engineers will repair the steel over 6 weeks. [2]', sources: [2, 9] }, { text: 'Mayor Ana Ruiz said inspectors found damage.', sources: [1, 2] },
+      { text: 'Repairs to the harbor bridge cost 80 million.', sources: [1] }, { text: 'Nobody can say where this came from.', sources: [] }],
+    quotes: [{ words: 'We found damage we could not leave open', speaker: 'Mayor Ana Ruiz', source: 2 }, { words: 'We found damage we could not leave open', speaker: 'Governor Lee', source: 1 },
+      { words: 'This bridge was always a disaster', speaker: 'Mayor Ana Ruiz', source: 1 }],
+    differ: 'None', unclear: 'Who pays for the repairs is not known.' });
+  const rep = (await ask('/api/write-report', { content: SOURCES })).result;
+  ok(rep?.summary === 'The harbor bridge is closed after inspectors found 14 cracks.', `a sentence with a figure no source gives is dropped (got ${rep?.summary})`);
+  ok(JSON.stringify(rep?.points) === JSON.stringify([{ text: 'Engineers will repair the steel over 6 weeks.', refs: [2] }, { text: 'Mayor Ana Ruiz said inspectors found damage.', refs: [1] }]), `a point keeps only sources that say it, and goes without one (got ${JSON.stringify(rep?.points)})`);
+  ok(rep?.quotes.length === 1 && rep.quotes[0].who === 'Mayor Ana Ruiz' && rep.quotes[0].ref === 1, `a quote is word for word, beside its speaker, under the source that has it (got ${JSON.stringify(rep?.quotes)})`);
+  ok(rep?.differ === '' && rep.unclear.startsWith('Who pays'), '"None" is not a disagreement');
+  ok((await req('POST', '/api/write-report', A, { content: 'x'.repeat(LIMITS['write-report'] + 1) })).status === 400, 'too many sources are refused');
+
   // ── Failures say what happened, and an unreadable answer gets one more try ──
   let n = 0;
   pc.answer = () => (n++ ? { items: [{ title: 'ok' }] } : 'not json');

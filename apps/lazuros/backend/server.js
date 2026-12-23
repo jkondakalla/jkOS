@@ -141,6 +141,7 @@ app.post('/api/parse-task', ask(door['parse-task']));
 app.post('/api/breakdown-goal', ask(door['breakdown-goal']));
 app.post('/api/parse-document', ask(door['parse-document']));
 app.post('/api/widget-generate', ask(door['widget-generate']));
+app.post('/api/write-report', ask(door['write-report']));
 app.post('/api/converse', ask(door.converse));
 
 /* Your own jobs, newest first. Someone else's id answers as one that does not exist. */

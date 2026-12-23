@@ -70,4 +70,10 @@ export const BACKEND_DOCS = [
     docsFile: 'apps/lazuros/backend/server.js',
     exported: true,
   },
+  {
+    app: 'angelos',
+    module: 'apps/angelos/backend/docs.js',
+    docsFile: 'apps/angelos/backend/server.js',
+    exported: true,
+  },
 ];

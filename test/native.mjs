@@ -526,8 +526,9 @@ for (const [MOD, NAME, PLAYBACK] of [
       { path: '/books/cover', web: 'apps/kouros/src/books/api.ts', why: 'a book\'s cover art: the same brick, under /api/books' },
     ],
     beigeboard: [],
+    angelos: [],
   };
-  const DISCOVERY = { kouros: 'apps/kouros/backend/discovery.js', beigeboard: 'apps/beigeboard/backend/discovery.js' };
+  const DISCOVERY = { kouros: 'apps/kouros/backend/discovery.js', beigeboard: 'apps/beigeboard/backend/discovery.js', angelos: 'apps/angelos/backend/docs.js' };
   const SRC = `${MOD}/src/main/java/net/jkos/app/alpha`;
   const LIB = `${LISTEN}/src/main/java/net/jkos/app/alpha`;
   // Every Kotlin file of both apps and the library; an app's own package is under SRC or LIB.

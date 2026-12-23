@@ -65,6 +65,10 @@
     "packages/ui/src/SettingsDrawer.tsx": 46
   },
   "jsx": {
+    "apps/angelos/src/App.tsx": 23,
+    "apps/angelos/src/main.tsx": 1,
+    "apps/angelos/src/NewsSettings.tsx": 13,
+    "apps/angelos/src/ReportView.tsx": 36,
     "apps/beigeboard/src/App.tsx": 23,
     "apps/beigeboard/src/components/AppHeader.tsx": 20,
     "apps/beigeboard/src/components/ConnectModal.tsx": 43,

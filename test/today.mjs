@@ -157,6 +157,7 @@ const BACKENDS = [
   'apps/beigeboard/backend',
   'apps/kouros/backend',
   'apps/lazuros/backend',
+  'apps/angelos/backend',
   'apps/jkauth/src',
   'apps/jkauth/server.js',
   'packages/weave/src/server',

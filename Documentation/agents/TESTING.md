@@ -34,6 +34,7 @@ pnpm --filter @jkos/player test                # timeline/queue/backend/engine
 pnpm --filter @jkos/scene test                 # the 3-D primitive's pure layer
 pnpm --filter @jkos/weave test                 # weave + lego + idempotency + scanner/media/cursor
 pnpm --filter @jkos/lazuros-backend test       # LazurOS against a pretend Ollama
+pnpm --filter @jkos/angelos-backend test       # the news against pretend outlets and a pretend LazurOS
 pnpm --filter @jkos/harness test               # the assistant's loop against a scripted model
 pnpm ai:eval --model qwen3.5:9b                # scores a REAL model on 18 requests; needs Ollama, NOT on the gate
 pnpm --filter @jkos/widgets test               # the widget vocabulary: manifest, validator, walker, hrefs
@@ -219,13 +220,19 @@ Chained into `apps/kouros/backend/package.json`'s `test` script and
 
 | File | Assertions | Owns |
 |------|-----------|------|
-| `lazuros.smoke.mjs` | 79 | Boots the real server against a pretend Ollama that can sleep. Who may ask, each person's jobs being theirs alone, the triggers that hold a job's owner and answer, the question being erased, the uncensored model's role check, a repeated key running once, a fair queue, a restart mid-answer, and that health probes and polling never wake the PC. |
+| `lazuros.smoke.mjs` | 84 | Boots the real server against a pretend Ollama that can sleep. Who may ask, each person's jobs being theirs alone, the triggers that hold a job's owner and answer, the question being erased, the uncensored model's role check, a repeated key running once, a fair queue, a restart mid-answer, a news report cut down to what its sources say, and that health probes and polling never wake the PC. |
 
 ### ExtrudOS backend (`apps/extrudos/backend/test/`)
 
 | File | Assertions | Owns |
 |------|-----------|------|
 | `extrudos.smoke.mjs` | 40 | Boots the real server against a pretend K2 (`mock-printer.mjs`, shared with the desktop app's tests). Admin only, no raw G-code door, no form posts, the printer's limits, and a record the database will not let anyone change. The watcher's rules without a model: three bad looks in five, spots seen before the first plastic ignored, "it's fine" resting ten minutes, blind reported as blind, and a failed pause never reported as a pause. The model itself is not in the gate (202 MB, fetched by the Dockerfile). |
+
+### AngelOS backend (`apps/angelos/backend/test/`)
+
+| File | Assertions | Owns |
+|------|-----------|------|
+| `angelos.smoke.mjs` | 50 | Boots the real server against pretend outlets and a pretend LazurOS. The same story from several outlets becoming one, the ranking, reading the feeds and pages politely and only on listed hosts, a report asked for with the reader's own session, the outlets' own sentences when there is no AI, and nothing stored about who read what. |
 
 ### @jkos/harness (`packages/harness/test/`)
 

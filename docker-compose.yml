@@ -18,3 +18,4 @@ include:
   - path: apps/kouros/docker-compose.yml
   - path: apps/lazuros/docker-compose.yml
   - path: apps/extrudos/docker-compose.yml
+  - path: apps/angelos/docker-compose.yml

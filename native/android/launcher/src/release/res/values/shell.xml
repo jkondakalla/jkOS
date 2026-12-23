@@ -31,6 +31,7 @@
         <item>kouros</item>
         <item>lazuros</item>
         <item>extrudos</item>
+        <item>angelos</item>
     </string-array>
     <string-array name="health_urls">
         <item>https://jkos.net/health/auth</item>
@@ -38,6 +39,7 @@
         <item>https://jkos.net/health/kouros</item>
         <item>https://jkos.net/health/lazuros</item>
         <item>https://jkos.net/health/extrudos</item>
+        <item>https://jkos.net/health/angelos</item>
     </string-array>
     <string-array name="ai_apps">
         <item>lazuros</item>

@@ -55,6 +55,7 @@ Root `docker-compose.yml` (`include:` each `apps/<svc>/docker-compose.yml`) is p
 | kouros-app | jkos-internal | 3011 | kouros.jkos.net (prod pending DNS); `/kouros/` on staging |
 | lazuros-app | jkos-internal | 3012 | none: `/api/lazuros/` on every origin (peer proxy) |
 | extrudos-app | jkos-internal | 3013 | extrudos.jkos.net (pending DNS); `/extrudos/` on staging |
+| angelos-app | jkos-internal | 3014 | angelos.jkos.net (pending DNS); `/angelos/` on staging |
 | staging-* + jkos-deploy | nginx-staging-proxy | — | staging.jkos.net |
 
 KourOS bind-mounts two libraries read-only and needs `ffmpeg` in its image (the Dockerfile

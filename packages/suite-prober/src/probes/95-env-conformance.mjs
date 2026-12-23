@@ -73,6 +73,14 @@ const BACKENDS = [
     selfPrefix: 'LAZUROS_',
     orphanDockerfile: null,
   },
+  {
+    app: 'angelos',
+    srcRoots: ['apps/angelos/backend/src', 'apps/angelos/backend/server.js', 'apps/angelos/backend/docs.js'],
+    envExample: 'apps/angelos/.env.example',
+    composes: ['apps/angelos/docker-compose.yml', 'apps/angelos/docker-compose.staging.yml'],
+    selfPrefix: 'ANGELOS_',
+    orphanDockerfile: null,
+  },
 ];
 
 // Vars consumed by a SHARED package (auth middleware / weave server) out of the app's

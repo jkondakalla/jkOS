@@ -1,0 +1,26 @@
+name: jkos-prod-angelos
+services:
+  angelos-app:
+    build:
+      context: ../..
+      dockerfile: apps/angelos/Dockerfile
+    container_name: angelos-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3014"
+      DB_PATH: /data/angelos.db
+      STATIC_DIR: /app/dist
+      # Only tokens minted for this app are accepted (AC-5).
+      JKOS_APP_ID: angelos
+      # Who writes the reports. Asked with the reader's own session, over this private network.
+      LAZUROS_URL: http://lazuros-app:3012
+    volumes:
+      - ${ANGELOS_DATA_PATH:-/mnt/Luna/Backends/Production/angelos-data}:/data
+    networks:
+      - jkos-internal
+
+networks:
+  jkos-internal:
+    external: true
+    name: jkos-internal

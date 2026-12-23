@@ -1,0 +1,36 @@
+name: jkos-staging-angelos
+services:
+  angelos-app:
+    build:
+      context: ../..
+      dockerfile: apps/angelos/Dockerfile
+      args:
+        VITE_BASE: /angelos/
+        # Origin only — the auth client appends /auth/... itself. A /auth suffix here
+        # yields broken /auth/auth/login URLs.
+        VITE_JKOS_AUTH_URL: https://staging.jkos.net
+        VITE_API_URL: /angelos
+    container_name: staging-angelos-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3014"
+      DB_PATH: /data/angelos.db
+      STATIC_DIR: /app/dist
+      # Only tokens minted for this app are accepted (AC-5).
+      JKOS_APP_ID: angelos
+      # Who writes the reports. Asked with the reader's own session, over this private network.
+      LAZUROS_URL: http://staging-lazuros-app:3012
+      JKOS_AUTH_URL: https://staging.jkos.net
+      SHELL_URL: https://staging.jkos.net
+      JKOS_COOKIE_SUFFIX: "_staging"
+      JKOS_AUTH_ISSUER: "jkos-auth-staging"
+    volumes:
+      - ${ANGELOS_DATA_PATH:-/mnt/Luna/Backends/Staging/angelos-data}:/data
+    networks:
+      - nginx-staging-proxy
+
+networks:
+  nginx-staging-proxy:
+    external: true
+    name: nginx-staging-proxy

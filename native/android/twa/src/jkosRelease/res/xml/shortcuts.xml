@@ -34,4 +34,15 @@
             android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
             android:data="https://extrudos.jkos.net/" />
     </shortcut>
+    <shortcut
+        android:shortcutId="angelos"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_angelos">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="net.jkos.app"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:data="https://angelos.jkos.net/" />
+    </shortcut>
 </shortcuts>

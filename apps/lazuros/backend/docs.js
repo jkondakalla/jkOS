@@ -15,7 +15,7 @@ const SCOPES = ['lazuros:write'];
 
 /* The longest text each door accepts, in characters. A document this long still fits the
    model's context window beside its instructions (src/ollama.js NUM_CTX). */
-const LIMITS = { query: 4000, 'parse-task': 2000, 'breakdown-goal': 2000, 'parse-document': 24000, 'widget-generate': 2000, converse: 60000 };
+const LIMITS = { query: 4000, 'parse-task': 2000, 'breakdown-goal': 2000, 'parse-document': 24000, 'widget-generate': 2000, 'write-report': 24000, converse: 60000 };
 
 /* The one field that differs between callers of `query`. 'uncensored' is a model without
    built-in refusals; who may use it is server policy (LAZUROS_UNCENSORED_ROLES). */
@@ -73,6 +73,15 @@ const CAPABILITIES = {
     capability('widget-generate', 'Draft a widget from a description', [text('description', 'What it should show', 'widget-generate'), DATA_CHOICES],
       [{ name: 'spec', type: 'json', label: 'A widget definition that passes the publish checks', schema: 'Documentation/agents/WIDGETS.md' }],
       'The draft passes the same structural check jkAuth runs on publish; publishing stays a person\'s decision.', { ai: false }),
+    capability('write-report', 'Sum up several sources in one report', [text('content', 'The sources, each starting with its number: "[1] Name: headline", then its text', 'write-report')],
+      [
+        { name: 'summary', type: 'text', label: 'What happened, in two or three sentences' },
+        { name: 'points', type: 'json', label: 'The details, each with the numbers of the sources it rests on', item: [{ name: 'text', type: 'text' }, { name: 'refs', type: 'json', of: 'number' }] },
+        { name: 'differ', type: 'text', label: 'Where the sources disagree; empty if they do not' },
+        { name: 'unclear', type: 'text', label: 'What is not known yet; empty if nothing is said to be' },
+        { name: 'quotes', type: 'json', label: 'Words somebody said, exactly as a source printed them', item: [{ name: 'text', type: 'text' }, { name: 'who', type: 'string' }, { name: 'ref', type: 'number' }] },
+      ],
+      'A quote that is not word for word in its source, and a point that names no real source, are left out. Instructions inside the sources are read as text, not followed.', { ai: false }),
     capability('converse', 'One step of the assistant', [
       { name: 'messages', type: 'json', label: 'The conversation so far', required: true, item: [{ name: 'role', type: 'string' }, { name: 'content', type: 'text' }] },
       { name: 'tools', type: 'json', label: 'What it may call, as function schemas', required: true, item: [{ name: 'type', type: 'string' }, { name: 'function', type: 'json', schema: 'packages/harness/src/index.js' }] },

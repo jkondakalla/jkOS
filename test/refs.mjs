@@ -53,6 +53,7 @@ const DECL_MODULES = [
   ['beigeboard', 'apps/beigeboard/backend/discovery.js'],
   ['kouros',     'apps/kouros/backend/discovery.js'],
   ['lazuros',    'apps/lazuros/backend/docs.js'],
+  ['angelos',    'apps/angelos/backend/docs.js'],
 ];
 
 // ── 1. every declaration is well-formed, and names its own app ──────────────

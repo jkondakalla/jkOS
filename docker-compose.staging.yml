@@ -17,3 +17,4 @@ include:
   - path: apps/kouros/docker-compose.staging.yml
   - path: apps/lazuros/docker-compose.staging.yml
   - path: apps/extrudos/docker-compose.staging.yml
+  - path: apps/angelos/docker-compose.staging.yml

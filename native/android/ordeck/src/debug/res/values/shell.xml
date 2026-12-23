@@ -11,10 +11,12 @@
     <string-array name="api_apps">
         <item>beigeboard</item>
         <item>kouros</item>
+        <item>angelos</item>
     </string-array>
     <string-array name="api_bases">
         <item>https://staging.jkos.net/beigeboard</item>
         <item>https://staging.jkos.net/kouros</item>
+        <item>https://staging.jkos.net/angelos</item>
     </string-array>
     <string name="auth_origin">https://staging.jkos.net</string>
     <!-- The client id IS the applicationId, and the redirect scheme is it too: a scheme only
@@ -33,6 +35,7 @@
         <item>kouros</item>
         <item>lazuros</item>
         <item>extrudos</item>
+        <item>angelos</item>
     </string-array>
     <string-array name="health_urls">
         <item>https://staging.jkos.net/health/auth</item>
@@ -40,6 +43,7 @@
         <item>https://staging.jkos.net/health/kouros</item>
         <item>https://staging.jkos.net/health/lazuros</item>
         <item>https://staging.jkos.net/health/extrudos</item>
+        <item>https://staging.jkos.net/health/angelos</item>
     </string-array>
     <string-array name="ai_apps">
         <item>lazuros</item>
