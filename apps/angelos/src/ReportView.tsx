@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AsyncView, Lab } from '@jkos/ui'
 import { ago, ask, type Report } from './api'
 
-const DOING = { gathering: 'Reading the coverage', waking: 'Waking the AI computer', writing: 'Writing your report' }
+const DOING = { gathering: 'Reading the coverage', waiting: 'Waiting for the AI computer', writing: 'Writing your report' }
 
 export function ReportView({ id, ai }: { id: string; ai: boolean }) {
   const [r, setR] = useState<Report | null>(null), [error, setError] = useState<string | null>(null)

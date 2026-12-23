@@ -235,11 +235,11 @@ Rebuilt from scratch 2026-12-22 and tested on Emily with real models; **never de
 fits together: [ARCHITECTURE.md § 4](ARCHITECTURE.md#4--the-apps).
 
 - **You:**
-  1. Set up the Raspberry Pi that wakes Emily: `wakepi/README.md`, beside this repo: one command, `./setup`.
-  2. On the NAS, `apps/lazuros/.env` already exists with the sign-in key. Add `OLLAMA_URL` (`./setup`
-     prints the line) and, if you want the uncensored model (admins only),
-     `LAZUROS_UNCENSORED_MODEL=unbound`. Without `OLLAMA_URL` the app runs
-     and refuses questions.
+  1. Set up Emily: `emily-ai/README.md`, beside this repo (it replaces the Raspberry Pi, `wakepi`).
+     Reserve 192.168.1.65 for Emily in the router.
+  2. On the NAS, `apps/lazuros/.env` already exists with the sign-in key. Add
+     `OLLAMA_URL=http://192.168.1.65:11435`. Leave `LAZUROS_UNCENSORED_MODEL` empty until `unbound`
+     is installed on Emily. Without `OLLAMA_URL` the app runs and refuses questions.
   3. Deploy staging (§1), then ask something on the HUD's Assistant card.
 - **After the deploy,** publish one card through the Widget Workshop. It has been validated and
   previewed locally, never published through jkAuth's real door.

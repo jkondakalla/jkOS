@@ -1,25 +1,27 @@
 'use strict';
 // ollama.js — the one way LazurOS reaches a model.
 //
-// OLLAMA_URL is normally the Raspberry Pi (wakepi), which answers for the sleeping PC,
-// wakes it when a real question arrives and passes the question on. The PC's own address
-// works too, but only while it is awake.
+// OLLAMA_URL is the gate on the PC with the graphics card (emily-ai, a separate project). It
+// says "busy" while a game or other heavy work has the card; the question waits here (queue.js).
 //
 // node:http rather than fetch(): fetch gives up when no headers arrive within five minutes,
-// and a wake, a model load and a long answer can together come close to that.
+// and a model load and a long answer can together come close to that.
 const http = require('node:http');
+const { randomBytes } = require('node:crypto');
 
 const NUM_CTX = 16384;          // the one context size, for both models: changing it reloads a model
 const PROBE_MS = 3000;
 
 class ComputeError extends Error {}
+/** The PC is in use, restarting or off: nothing is wrong with the question, so it can wait. */
+class ComputeAway extends ComputeError {}
 
-function request(url, { method = 'GET', body, timeoutMs, signal }) {
+function request(url, { method = 'GET', body, headers, timeoutMs, signal }) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? undefined : JSON.stringify(body);
     const req = http.request(url, {
       method, signal, agent: false,
-      headers: data === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
+      headers: data === undefined ? headers : { ...headers, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
     }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
@@ -37,27 +39,29 @@ function request(url, { method = 'GET', body, timeoutMs, signal }) {
   });
 }
 
-function createOllama({ url, timeoutMs }) {
+function createOllama({ url, timeoutMs, tasks }) {
+  // Names of the work in line, so the PC can say what a shutdown would cut off. Never the question or whose it is.
+  const sender = randomBytes(4).toString('hex');
+  const line = () => ({ 'X-Lazuros': JSON.stringify({ id: sender, ...tasks() }).replace(/[^\x20-\x7e]/g, '?') });
   const base = String(url || '').trim().replace(/\/+$/, '');
   if (base && !/^http:\/\/[^/]+$/.test(base)) throw new Error(`OLLAMA_URL must look like http://192.168.1.50:11434 (got ${base})`);
 
-  /** 'awake', 'asleep' (the Pi answers in its place) or 'unreachable'. Never wakes the PC. */
+  /** 'awake', 'busy' (somebody is using the graphics card) or 'unreachable'. */
   async function state() {
     if (!base) return 'unconfigured';
     try {
-      const r = await request(`${base}/api/version`, { timeoutMs: PROBE_MS });
-      if (r.headers['x-wakepi'] === 'cached') return 'asleep';
-      if (r.status === 503 && /asleep/i.test(r.json?.error || '')) return 'asleep';
+      const r = await request(`${base}/api/version`, { headers: line(), timeoutMs: PROBE_MS });
+      if (r.headers['x-emily'] === 'busy') return 'busy';
       return r.status === 200 ? 'awake' : 'unreachable';
     } catch { return 'unreachable'; }
   }
 
-  /** One exchange with a model. Waits through a wake. */
+  /** One exchange with a model. */
   async function chat({ model, system, user, messages, tools, format, maxTokens, temperature }) {
     let r;
     try {
       r = await request(`${base}/api/chat`, {
-        method: 'POST', timeoutMs,
+        method: 'POST', headers: line(), timeoutMs,
         body: {
           model, stream: false, think: false, ...(format ? { format } : {}),
           messages: messages ?? [{ role: 'system', content: system }, { role: 'user', content: user }],
@@ -66,8 +70,10 @@ function createOllama({ url, timeoutMs }) {
         },
       });
     } catch (e) {
-      throw new ComputeError(e.code === 'ETIMEDOUT' ? 'The AI computer took too long to answer.' : 'The AI computer could not be reached.');
+      if (e.code === 'ETIMEDOUT') throw new ComputeError('The AI computer took too long to answer.');
+      throw new ComputeAway('The AI computer could not be reached.');
     }
+    if (r.headers['x-emily']) throw Object.assign(new ComputeAway('The AI computer is in use.'), { refused: true });
     if (r.status === 404) throw new ComputeError(`The model ${model} is not installed on the AI computer.`);
     if (r.status !== 200) throw new ComputeError(String(r.json?.error || `The AI computer answered ${r.status}.`).slice(0, 300));
     const content = r.json?.message?.content;
@@ -82,4 +88,4 @@ function createOllama({ url, timeoutMs }) {
   return { configured: !!base, state, chat };
 }
 
-module.exports = { createOllama, ComputeError };
+module.exports = { createOllama, ComputeError, ComputeAway };

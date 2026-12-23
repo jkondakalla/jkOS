@@ -41,7 +41,7 @@
           "DONE": "ok",
           "FAILED": "danger",
           "IN_PROGRESS": "accent",
-          "WAKING": "warn"
+          "WAITING": "warn"
         },
         "fallback": "muted"
       },
@@ -58,6 +58,7 @@
         "path": "status",
         "map": {
           "PENDING": "QUEUED",
+          "WAITING": "PC BUSY",
           "IN_PROGRESS": "RUNNING"
         }
       },

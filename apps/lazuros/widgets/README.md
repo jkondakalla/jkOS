@@ -12,7 +12,7 @@ The AI switch in a person's profile hides all of them. (The **Assistant** card i
   adds once.
 - **`lazuros-goal.json` — Plan a goal.** `breakdown-goal`, then the same import, nested: goal,
   milestones, tasks.
-- **`lazuros-jobs.json` — LazurOS jobs.** What you asked and where it has got to. Looking never
-  wakes the PC.
+- **`lazuros-jobs.json` — LazurOS jobs.** What you asked and where it has got to, with
+  "PC busy" while it waits for the graphics card.
 
 The add buttons run BeigeBoard's capability with the person's own session. LazurOS never writes.

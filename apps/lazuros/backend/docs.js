@@ -99,7 +99,7 @@ const CAPABILITIES = {
 };
 
 /* DONE and FAILED are the two ends every jobs dataset shares; the others mean "not yet". */
-const JOB_STATUSES = ['PENDING', 'WAKING', 'IN_PROGRESS', 'DONE', 'FAILED'];
+const JOB_STATUSES = ['PENDING', 'WAITING', 'IN_PROGRESS', 'DONE', 'FAILED'];
 
 const DATASETS = {
   app: 'lazuros', version: 1,
@@ -139,7 +139,7 @@ const ACTIVITY = defineActivity({
       .map((r) => ({
         id: `jobs:${r.id}`, kind: 'ai_job', at: canonicalTime(r.created_at), ref: extRef('lazuros', r.id),
         label: labelOf(r.capability),
-        ms: null,   // the wait includes the wake and the queue, which is not time spent on the act
+        ms: null,   // the wait includes the queue and a busy PC, which is not time spent on the act
         completed: r.status === 'DONE' ? true : r.status === 'FAILED' ? false : null,
       }));
   },

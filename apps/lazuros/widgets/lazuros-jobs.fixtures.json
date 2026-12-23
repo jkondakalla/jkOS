@@ -5,7 +5,7 @@
         "id": "7f1c2a9e-4b1d-4c55-9a51-0d3a9c2f1e01",
         "capability": "query",
         "label": "Ask a question",
-        "status": "WAKING",
+        "status": "WAITING",
         "result": null,
         "model": "qwen3.5:9b",
         "error": null,

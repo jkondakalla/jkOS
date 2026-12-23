@@ -69,7 +69,7 @@ export function AssistantBody() {
     try {
       const o = await followJob(AI, id, {
         signal: stop.current?.signal, intervalMs: 350, maxIntervalMs: 2000,
-        onUpdate: (u) => setStatus(u.status === 'WAKING' ? 'Waking the computer… this can take a minute' : u.status === 'PENDING' ? 'Waiting in line…' : 'Thinking…'),
+        onUpdate: (u) => setStatus(u.status === 'WAITING' ? 'Waiting for the PC, which is in use or restarting…' : u.status === 'PENDING' ? 'Waiting in line…' : 'Thinking…'),
       });
       if (o.phase !== 'done') throw new Error(o.error ?? 'LazurOS did not answer');
       return o.result as { content: string; tool_calls?: { name: string; arguments: Record<string, unknown> }[] };

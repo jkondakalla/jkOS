@@ -2,7 +2,7 @@
 // LazurOS — the suite's AI. A small queue in front of a model that runs on another computer.
 //
 // This server runs no model and holds no key. It takes a question from a signed-in person,
-// sends it to OLLAMA_URL (normally the Raspberry Pi that wakes the PC) and keeps the answer
+// sends it to OLLAMA_URL (the gate on the PC with the graphics card) and keeps the answer
 // for them. It writes to no other app: a proposed task reaches a board only when the person
 // adds it, with their own session (BeigeBoard's importItems).
 const express = require('express');
@@ -30,10 +30,11 @@ const UNCENSORED_ROLES = (process.env.LAZUROS_UNCENSORED_ROLES || 'admin').split
 
 const ollama = createOllama({
   url: process.env.OLLAMA_URL,
-  timeoutMs: Number(process.env.LAZUROS_TIMEOUT_MS) || 6 * 60_000,   // a wake, a model load and a long answer
+  tasks: () => queue.tasks(),
+  timeoutMs: Number(process.env.LAZUROS_TIMEOUT_MS) || 6 * 60_000,   // a model load and a long answer
 });
 const db = openDb(DB_PATH);
-const queue = createQueue({ db, ollama, models: MODEL_FOR });
+const queue = createQueue({ db, ollama, models: MODEL_FOR, retryMs: Number(process.env.LAZUROS_RETRY_MS) || undefined });
 
 const app = express();
 app.set('trust proxy', 1);
@@ -41,7 +42,7 @@ app.disable('x-powered-by');
 app.use(cookieParser());
 
 /* Health is public and polled, so it never costs a request to the PC more than twice a
-   minute, and it never wakes it. Asleep is the normal state, not a fault. */
+   minute. A PC that is in use is a normal state, not a fault. */
 let compute = { at: 0, state: null };   // `state` is the promise, so probes that arrive together share one
 function computeState() {
   if (Date.now() - compute.at > 30_000) compute = { at: Date.now(), state: ollama.state() };

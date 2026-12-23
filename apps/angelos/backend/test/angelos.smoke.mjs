@@ -56,7 +56,7 @@ const lazuros = createServer((req, res) => {
   req.on('data', (c) => chunks.push(c)).on('end', () => {
     const json = (code, o) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o));
     if (req.method === 'POST') { ai.asked.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) }); return json(202, { job_id: 'j1' }); }
-    if (++ai.polls === 1) return json(200, [{ status: 'WAKING' }]);
+    if (++ai.polls === 1) return json(200, [{ status: 'WAITING' }]);
     json(200, [ai.fail ? { status: 'FAILED', error: 'no model' } : { status: 'DONE', result: { summary: 'A judge stopped the dredging.', points: [{ text: 'The port objects.', refs: [2] }], differ: '', unclear: 'When it resumes.', quotes: [] } }]);
   });
 });
@@ -136,7 +136,7 @@ try {
   const states = new Set();
   const written = await until(async () => { const r = await report(ruling.id); states.add(r.state); return r.how === 'written' && r; });
   ok(written?.summary === 'A judge stopped the dredging.' && written.unclear === 'When it resumes.' && written.cited[0].source === 'Reuters', 'the written report arrives, on numbered sources, the wire first');
-  ok(states.has('waking'), 'and says while the AI computer is waking');
+  ok(states.has('waiting'), 'and says while it waits for the AI computer');
   ok(ai.asked[0]?.path === '/api/write-report' && ai.asked[0].auth === `Bearer ${A}` && /^\[1\] Reuters: Judge blocks/.test(ai.asked[0].body.content), "LazurOS is asked with the reader's own session");
   ok((await req('GET', '/api/stories')).json.find((s) => s.id === ruling.id)?.summary === written.summary, 'the list then shows the report\'s summary');
   await until(async () => (await report(ruling.id)).state === 'idle');

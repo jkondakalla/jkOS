@@ -220,7 +220,7 @@ Chained into `apps/kouros/backend/package.json`'s `test` script and
 
 | File | Assertions | Owns |
 |------|-----------|------|
-| `lazuros.smoke.mjs` | 84 | Boots the real server against a pretend Ollama that can sleep. Who may ask, each person's jobs being theirs alone, the triggers that hold a job's owner and answer, the question being erased, the uncensored model's role check, a repeated key running once, a fair queue, a restart mid-answer, a news report cut down to what its sources say, and that health probes and polling never wake the PC. |
+| `lazuros.smoke.mjs` | 95 | Boots the real server against a pretend Ollama that can be busy or gone. Who may ask, each person's jobs being theirs alone, the triggers that hold a job's owner and answer, the question being erased, the uncensored model's role check, a repeated key running once, a fair queue, a restart mid-answer, a news report cut down to what its sources say, questions waiting for a busy or restarting PC, and that the PC is told the names of tasks only. |
 
 ### ExtrudOS backend (`apps/extrudos/backend/test/`)
 

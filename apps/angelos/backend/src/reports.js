@@ -3,7 +3,7 @@
 //
 // The words come from LazurOS (the suite's AI, on the person's own PC). It is asked with the
 // person's own session, so every rule LazurOS has about them still holds and this app keeps no
-// credential. Without it — no address, asleep and failing, or turned off — the report is QUOTED: the
+// credential. Without it — no address, the PC in use or off, or turned off — the report is QUOTED: the
 // outlets' own sentences, each with its name. A report always says which of the two it is.
 const { SQL_NOW } = require('@jkos/weave/server');
 const { readPage } = require('./pages');
@@ -54,7 +54,7 @@ function createReports({ db, lazurosUrl, table, pollMs = 1500, waitMs = 7 * 60_0
     put: db.prepare(`INSERT INTO reports (story, body, outlets) VALUES (?, ?, ?)
                      ON CONFLICT(story) DO UPDATE SET body = excluded.body, outlets = excluded.outlets, written_at = ${SQL_NOW}`),
   };
-  const working = new Map();   // story id → 'gathering' | 'waking' | 'writing'
+  const working = new Map();   // story id → 'gathering' | 'waiting' | 'writing'
 
   function saved(id) {
     const r = q.get.get(id);
@@ -75,7 +75,7 @@ function createReports({ db, lazurosUrl, table, pollMs = 1500, waitMs = 7 * 60_0
       const [j] = await call(`jobs?job_id=${encodeURIComponent(job)}`);
       if (j?.status === 'DONE') return j.result;
       if (!j || j.status === 'FAILED') throw new Error(j?.error || 'LazurOS lost the job');
-      note(j.status === 'WAKING' ? 'waking' : 'writing');
+      note(j.status === 'WAITING' ? 'waiting' : 'writing');
     }
     throw new Error('LazurOS took too long');
   }

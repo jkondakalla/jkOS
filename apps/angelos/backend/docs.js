@@ -8,7 +8,7 @@ const STORIES_KEY = resourceKey('angelos', 'stories'), REPORT_KEY = resourceKey(
 const SCOPES = ['angelos:write'];
 const VIEWS = ['top', 'latest', 'following', 'missed', ...SECTIONS];
 /** Where a report stands. 'idle' means nothing is being done about it now. */
-const STATES = ['idle', 'gathering', 'waking', 'writing'];
+const STATES = ['idle', 'gathering', 'waiting', 'writing'];
 
 const STORY = [
   { name: 'id', type: 'string' },
@@ -35,7 +35,7 @@ const CAPABILITIES = {
       body: [{ name: 'story', type: 'string', label: 'One story id; leave it out for the day\'s top stories' },
         { name: 'ai', type: 'boolean', label: 'False: quote the outlets, whatever the settings say' }],
       returns: [{ name: 'asked', type: 'number', label: 'Stories looked at' }], invalidates: [REPORT_KEY, STORIES_KEY],
-      doc: 'Starts a report where one is due and returns at once; read it from the report dataset. With AI on, this may wake the AI computer.',
+      doc: 'Starts a report where one is due and returns at once; read it from the report dataset. With AI on, this uses the AI computer.',
     },
     {
       id: 'setNews', label: 'Change what the news follows', method: 'PATCH', path: '/settings', scopes: SCOPES,

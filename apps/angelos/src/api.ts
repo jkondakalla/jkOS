@@ -8,7 +8,7 @@ export interface Story {
   sources: number; left: number; center: number; right: number; missed: 'left' | 'right' | null; report?: boolean
 }
 export interface Report extends Story {
-  state: 'idle' | 'gathering' | 'waking' | 'writing'; how: 'written' | 'quoted' | null; written_at: string | null
+  state: 'idle' | 'gathering' | 'waiting' | 'writing'; how: 'written' | 'quoted' | null; written_at: string | null
   points: { text: string; refs: number[] }[]; differ: string; unclear: string; quotes: { text: string; who: string; ref: number }[]
   cited: { n: number; source: string; title: string; url: string }[]
   coverage: { source: string; side: '' | 'left' | 'center' | 'right'; title: string; url: string; at: string }[]

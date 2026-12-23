@@ -1,9 +1,9 @@
 // lazuros.smoke.mjs — boots the real server in front of a stand-in for Ollama (and for the
-// Pi that answers while the PC sleeps), with real RS256 tokens for two people and a guest.
+// gate in front of it), with real RS256 tokens for two people and a guest.
 //
 // What must hold: a question becomes a job and the job its answer; nobody reads, deletes or
 // is slowed by anyone else's; the text of a question is gone once it is answered; a repeated
-// request runs once; a sleeping PC is normal and is not woken by looking; a finished job and
+// request runs once; a PC that is in use or gone makes a question wait, not fail; a finished job and
 // a job's owner cannot be changed even by a direct write to the database.
 //
 //   node apps/lazuros/backend/test/lazuros.smoke.mjs
@@ -36,18 +36,20 @@ const C = mkToken({ sub: 3, role: 'user', scope, aud });
 const GUEST = mkToken({ sub: 9, role: 'guest', scope, aud });
 const ELSEWHERE = mkToken({ sub: 1, role: 'admin', scope, aud: ['kouros'] });
 
-// ── The stand-in: `pc.asleep` makes it the Pi, `pc.answer` decides what the model says ──
-const pc = { asleep: false, chats: [], versions: 0, answer: () => 'ok', wakeMs: 300, hold: null };
+// ── The stand-in: `pc.away` is 'busy' (the gate says so) or 'gone' (nothing answers), `pc.answer` decides what the model says ──
+const pc = { away: null, chats: [], versions: 0, answer: () => 'ok', hold: null, cut: false, refuse: 0 };
 const fake = createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
   req.on('end', async () => {
     const send = (status, body, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
-    if (req.url === '/api/version') { pc.versions++; return send(200, { version: '1' }, pc.asleep ? { 'X-Wakepi': 'cached' } : {}); }
+    if (req.headers['x-lazuros']) pc.line = JSON.parse(req.headers['x-lazuros']);
+    if (req.url === '/api/version') { pc.versions++; if (pc.away === 'gone') return req.socket.destroy(); return pc.away ? send(503, { error: 'in use' }, { 'X-Emily': 'busy' }) : send(200, { version: '1' }); }
     if (req.url !== '/api/chat') return send(404, { error: 'no' });
     const body = JSON.parse(Buffer.concat(chunks));
     pc.chats.push(body);
-    if (pc.asleep) { await new Promise((r) => setTimeout(r, pc.wakeMs)); pc.asleep = false; }
+    if (pc.refuse > 0) { pc.refuse--; return send(503, { error: 'in use' }, { 'X-Emily': 'busy' }); }
+    if (pc.cut) { if (pc.cut === 'once') pc.cut = false; return req.socket.destroy(); }
     if (pc.hold) await pc.hold;
     const a = pc.answer(body);
     if (a?.status) return send(a.status, { error: a.error });
@@ -60,7 +62,7 @@ fake.unref();
 const env = {
   DB_PATH, JKOS_APP_ID: 'lazuros', JKOS_AUTH_PUBLIC_KEY: publicKey, JKOS_AUTH_ISSUER: 'jkos-auth',
   OLLAMA_URL: `http://127.0.0.1:${fake.address().port}`,
-  LAZUROS_MODEL: 'plain', LAZUROS_UNCENSORED_MODEL: 'free',
+  LAZUROS_MODEL: 'plain', LAZUROS_UNCENSORED_MODEL: 'free', LAZUROS_RETRY_MS: '150',
 };
 
 async function req(method, path, token, body, headers = {}) {
@@ -225,15 +227,38 @@ try {
   ok(asked.indexOf('b0') <= 3 && asked.indexOf('c0') <= 3, `B and C do not wait behind A's ten (order: ${asked.join(' ')})`);
   ok((await req('POST', '/api/query', A, { text: 'again', idempotency_key: 'later' })).status === 202, 'a refusal for being full is not remembered under its key');
 
-  // ── A sleeping PC ──────────────────────────────────────────────────────────
+  // ── A PC that is in use, or gone ───────────────────────────────────────────
   await new Promise((r) => setTimeout(r, 200));
-  pc.asleep = true; pc.wakeMs = 1500;
-  const chats = pc.chats.length;
-  for (let i = 0; i < 5; i++) await req('GET', '/api/jobs', A);
-  ok(pc.asleep && pc.chats.length === chats, 'looking at jobs does not wake the PC');
-  const w = await req('POST', '/api/query', A, { text: 'wake up' });
-  ok((await until(w.json.job_id, A, (j) => j?.status === 'WAKING', 1200))?.status === 'WAKING', 'a question to a sleeping PC says it is waking');
-  ok((await until(w.json.job_id, A)).status === 'DONE', '…and is answered once it is up');
+  const isWaiting = (j) => j?.status === 'WAITING';
+  for (const away of ['busy', 'gone']) {
+    pc.away = away;
+    const chats = pc.chats.length;
+    const w = await req('POST', '/api/query', A, { text: `while ${away}` });
+    const taken = await req('POST', '/api/query', A, { text: `taken back while ${away}` });
+    ok(isWaiting(await until(w.json.job_id, A, isWaiting)), `a question waits while the PC is ${away}`);
+    await until(taken.json.job_id, A, isWaiting);
+    await new Promise((r) => setTimeout(r, 200));
+    ok(pc.line?.waiting.length === 2 && !/while|taken/.test(JSON.stringify(pc.line)), `the PC is told what is in line by name only (got ${JSON.stringify(pc.line)})`);
+    await req('DELETE', `/api/jobs/${taken.json.job_id}`, A);
+    await new Promise((r) => setTimeout(r, 400));
+    ok(isWaiting(await job(w.json.job_id, A)) && pc.chats.length === chats, '…and nothing is sent to it meanwhile');
+    pc.away = null;
+    ok((await until(w.json.job_id, A)).status === 'DONE', '…and is answered once it is free');
+    ok(!pc.chats.slice(chats).some((x) => /taken back/.test(x.messages[1].content)), '…but not one that was taken back');
+  }
+  pc.refuse = 3;
+  ok((await ask('/api/query', { text: 'refused' })).status === 'DONE', 'being turned away because a game just started is not a failed attempt');
+  pc.cut = 'once';
+  ok((await ask('/api/query', { text: 'cut off' })).status === 'DONE', 'a question cut off by a restart of the PC is asked again');
+  pc.cut = 'always';
+  ok(/could not be reached/.test((await ask('/api/query', { text: 'cut off' })).error), '…once, so it cannot loop');
+  pc.cut = false;
+  pc.away = 'gone';
+  const old = await req('POST', '/api/query', A, { text: 'too old' });
+  await until(old.json.job_id, A, isWaiting);
+  db.prepare("UPDATE jobs SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-13 hours') WHERE id = ?").run(old.json.job_id);
+  ok(/12 hours/.test((await until(old.json.job_id, A)).error), 'a question the PC never came back for ends with the reason');
+  pc.away = null;
   const versions = pc.versions;
   const h = await Promise.all(Array.from({ length: 8 }, () => fetch(`${BASE}/health`).then((r) => r.json())));
   ok(h.every((x) => x.status === 'ok') && pc.versions - versions <= 1, `eight health probes cost the PC at most one request (got ${pc.versions - versions})`);

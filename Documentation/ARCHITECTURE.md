@@ -297,9 +297,11 @@ rules held by the database ([CONTROLS.md](CONTROLS.md) AC-16). Four things read 
 - `discover/recap.js` answers `GET /api/recap`, the year so far.
 
 **LazurOS** (`apps/lazuros`, port 3012) is the suite's AI. It runs no model: it keeps a small
-job queue (reached only through the peer proxy, `/api/lazuros/`, since it has no page) and sends each question to `OLLAMA_URL`, normally a Raspberry Pi (`wakepi`, a separate
-project) that wakes Jag's PC, passes the question on and lets the PC sleep again. Asleep is the
-normal state, so `/health` and job polling never wake it.
+job queue (reached only through the peer proxy, `/api/lazuros/`, since it has no page) and sends each question to `OLLAMA_URL`, the gate on Jag's PC (`emily-ai`, a separate project). The
+gate has the same address in Linux and in Windows, and answers "busy" while a game or other heavy
+work has the graphics card. While the PC is busy, restarting or off, jobs stay in line as `WAITING`
+for up to 12 hours; only then do they fail. Each request also tells the gate the names of the tasks
+in line, never their text or owner, so the PC can list them before it shuts down.
 
 - **Every capability is async:** `202 { job_id }`, then the `jobs` dataset until it ends
   ([WEAVE.md § 3.1](agents/WEAVE.md)). They are `query`, `parse-task`, `breakdown-goal`,
@@ -333,7 +335,7 @@ articles that tell the same story, and keeps one report per story with its sourc
 
 - **Nothing runs on a schedule.** The feeds are read when somebody asks for stories and the last
   round is over ten minutes old. Articles stay 7 days.
-- **Reports are asked for, not made ahead.** `POST /api/reports` is the only call that can wake the
+- **Reports are asked for, not made ahead.** `POST /api/reports` is the only call that uses the
   PC. The server gathers up to a dozen sources, opens article pages only on hosts in `sources.js`'s
   `OPEN` list and only where `robots.txt` allows, and asks LazurOS's `write-report` with the reader's own
   session. With the AI off or out of reach the report is the outlets' own sentences, marked as such.
