@@ -25,7 +25,9 @@ import java.time.ZoneId
 object WatchFiles {
     const val MANIFEST = "manifest"; const val HEALTH = "health"; const val LESSON = "lesson"; const val LAST = "last"
     /** What was last on the record, and the last book: kept so they can be shown, and resumed, when nothing plays. */
-    const val RECORD = "record"; const val BOOK = "book"; const val FAVORITES = "favorites"; const val WAYS = "ways"
+    const val RECORD = "record"; const val BOOK = "book"; const val FAVORITES = "favorites"
+    /** The second of its name: the first held ways marked as failed only because Plexamp was still starting. */
+    const val WAYS = "ways-2"
 
     fun dir(c: Context) = File(c.filesDir, "tonearm").apply { mkdirs() }
 

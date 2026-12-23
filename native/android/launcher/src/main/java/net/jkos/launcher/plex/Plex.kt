@@ -58,6 +58,8 @@ object Plex {
     var library by mutableStateOf<List<PlexItem>>(emptyList()); private set
     var playlists by mutableStateOf<List<PlexItem>>(emptyList()); private set
     var recent by mutableStateOf<List<PlexItem>>(emptyList()); private set
+    /** [library] and [playlists] by name; null until the titles are here. */
+    var names by mutableStateOf<Names?>(null); private set
     val server: String get() = kept.server?.id.orEmpty()
 
     private lateinit var app: Context
@@ -75,6 +77,8 @@ object Plex {
         scope.launch {
             kept = store.read()
             signedIn = kept.token != null
+            // The titles are on the phone already: Favorites shouldn't have to wait for them.
+            if (kept.token != null) shelve()
             if (kept.pin != 0L) poll()
         }
     }
@@ -117,7 +121,7 @@ object Plex {
     fun signOut() {
         val t = kept.token
         polling?.cancel(); loading?.cancel(); waiting = false; signedIn = false
-        library = emptyList(); playlists = emptyList(); recent = emptyList(); covers.evictAll(); base = null
+        library = emptyList(); names = null; playlists = emptyList(); recent = emptyList(); covers.evictAll(); base = null
         val client = kept.client; kept = Kept(client = client)
         scope.launch {
             store.write(kept); dir().deleteRecursively()
@@ -174,7 +178,7 @@ object Plex {
         if (signedIn != true || loading?.isActive == true) return
         loading = scope.launch {
             val file = File(dir(), "titles.json")
-            if (library.isEmpty()) runCatching { library = parseItems(String(AtomicFile(file).readFully())) }
+            shelve()
             try {
                 root()
                 val at = kept.server!!.sections
@@ -183,10 +187,11 @@ object Plex {
                         .filter { it.seen > 0 }.sortedByDescending { it.seen }.take(8) }
                     launch { playlists = parseItems(json("/playlists?playlistType=audio&sort=lastViewedAt:desc")) }
                 }
+                if (library.isNotEmpty()) names = Names(library + playlists)
                 if (force || library.isEmpty() || System.currentTimeMillis() - file.lastModified() > INDEX_MS) {
                     val all = at.flatMap { s -> listOf(8, 9).flatMap { parseItems(json("/library/sections/$s/all?type=$it&$LEAN")) } }
                     if (all.isNotEmpty()) {
-                        library = all
+                        library = all; names = Names(all + playlists)
                         val f = AtomicFile(file); val out = f.startWrite()
                         try { out.write(itemsJson(all).toByteArray()); f.finishWrite(out) } catch (e: IOException) { f.failWrite(out) }
                     }
@@ -197,6 +202,11 @@ object Plex {
             } catch (e: IOException) { message = if (library.isEmpty()) "Your Plex server didn't answer." else null }
             catch (e: org.json.JSONException) { message = "Your Plex server said something this launcher doesn't understand." }
         }
+    }
+
+    @Synchronized private fun shelve() {
+        if (library.isNotEmpty()) return
+        runCatching { library = parseItems(String(AtomicFile(File(dir(), "titles.json")).readFully())); if (library.isNotEmpty()) names = Names(library + playlists) }
     }
 
     /** What fits [q], best first. Asks the server only while the titles aren't here yet. */

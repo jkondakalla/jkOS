@@ -128,6 +128,9 @@ fun Record(art: ImageBitmap?, playing: Boolean, size: Dp, modifier: Modifier = M
     }
 }
 
+/** The song's own place in the ring, among the favorites' ids. */
+private const val SONG = "song"
+
 enum class Press { Previous, Play, Pause, Next }
 
 /** A player's key: a full touch target round a plain cut shape. */
@@ -156,22 +159,19 @@ fun TransportKey(what: Press, mark: Dp = 18.dp, width: Dp = 48.dp, align: Alignm
  * than the clock. Where the hour leaves too little room for words, the disc stands alone.
  */
 @Composable
-internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act: HomeActions, swipe: RecordSwipe) {
+internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act: HomeActions, swipe: RecordSwipe, waking: Boolean = false) {
     val ink = LocalInk.current
     val haptics = LocalHapticFeedback.current
     val actions by rememberUpdatedState(act)
     val disc = minOf(75.dp, high - 6.dp)
     val pitch = with(LocalDensity.current) { (disc + 14.dp).toPx() }
-    // The one that's on, if it's no favorite, stands before them all.
-    val on = shelf.discs.indexOfFirst { it.fav.id == shelf.on }
-    val ring: List<Disc?> = if (on >= 0) shelf.discs else listOf<Disc?>(null) + shelf.discs
-    val home = maxOf(on, 0)
+    val (ring, home) = shelf.ring()
     var picked by remember { mutableStateOf<String?>(null) }
     val held = swipe.held
-    val at = picked?.let { id -> ring.indexOfFirst { it?.fav?.id == id } }?.takeIf { it >= 0 } ?: home
+    val at = picked?.let { id -> ring.indexOfFirst { (it?.fav?.id ?: SONG) == id } }?.takeIf { it >= 0 } ?: home
     val here by rememberUpdatedState(at)
     val live by rememberUpdatedState(ring)
-    fun step(by: Int) { picked = (here + by).mod(live.size).let { live[it]?.fav?.id }; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    fun step(by: Int) { picked = (here + by).mod(live.size).let { live[it]?.fav?.id ?: SONG }; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     val travel = with(LocalDensity.current) { 72.dp.toPx() }
     SideEffect { swipe.travel = travel; swipe.many = ring.size > 1; swipe.step = ::step }
     // Let go, and left alone a moment: it starts. Back at the one that's on, nothing does.
@@ -185,7 +185,7 @@ internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act
     // The favorite's own name until its first song is heard.
     fun own(i: Int) = i == home && shelf.starting == null || ring[i] == null
     val title = if (own(at)) p.title else ring[at]!!.title
-    val under = if (own(at)) p.artist else ring[at]!!.under
+    val under = if (!own(at)) ring[at]!!.under else if (waking) "Starting…" else p.artist
     val words = room >= 140
     val beside = minOf(room - disc.value - 12, 140f)
 
@@ -212,15 +212,19 @@ internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act
                     if (k != 0 && (ring.size < 2 || swipe.at * k >= 0f)) continue
                     val i = (at + k).mod(ring.size)
                     Record(if (own(i)) p.art else ring[i]!!.cover, false, disc, Modifier.graphicsLayer { translationY = (swipe.at + k) * pitch },
-                        arm = false, mark = k == 0 && own(i) && !p.playing && !choosing)
+                        arm = false, mark = k == 0 && own(i) && !p.playing && !choosing && !waking)
                 }
             }
             Box(Modifier.size(disc).clip(CircleShape).semantics {
                 role = A11y.Button
-                stateDescription = if (p.playing) "Playing" else "Paused"
+                stateDescription = if (p.playing) "Playing" else if (waking) "Starting" else "Paused"
                 customActions = listOf(CustomAccessibilityAction("Favorites") { act.favorites(); true }) +
                     if (ring.size > 1) listOf(CustomAccessibilityAction("Next favorite") { step(1); true }, CustomAccessibilityAction("Previous favorite") { step(-1); true }) else emptyList()
-            }.tap(onLongClick = act::favorites, label = "$title, $under") { act.music("toggle") })
+            }.tap(onLongClick = act::favorites, label = "$title, $under") {
+                // On one just swiped to, a tap is a yes: no need to wait for it.
+                val f = ring[at]?.fav
+                if (choosing && at != home && f != null) { picked = null; act.start(f) } else act.music("toggle")
+            })
             // Where you are among them, in the margin.
             val seen by animateFloatAsState(if (choosing) 1f else 0f, tween(if (choosing) 80 else 400), label = "dots")
             if (seen > 0f) Canvas(Modifier.align(Alignment.CenterEnd).offset(x = 11.dp).size(4.dp, disc).graphicsLayer { alpha = seen }) {

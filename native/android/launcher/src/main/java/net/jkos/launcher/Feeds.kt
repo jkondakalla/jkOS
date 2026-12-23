@@ -40,7 +40,19 @@ data class Event(val title: String, val begin: Long, val end: Long, val allDay: 
 data class Day(val date: String, val code: Int, val hi: Int, val lo: Int)
 enum class WeatherIssue { NeedsPermission, NoLocation, Failed }
 
-data class Weather(val tempF: Double, val code: Int, val days: List<Day>, val at: Long, val place: String)
+/** One hour of the forecast: when it starts, its temperature in °F, its weather and the chance of rain. */
+data class Hour(val at: Long, val f: Int, val code: Int, val rain: Int)
+data class Weather(val tempF: Double, val code: Int, val days: List<Day>, val at: Long, val place: String, val hours: List<Hour> = emptyList())
+
+/** Open-Meteo's hours: local times without a zone, so the reply's own offset makes them moments. An hour with a gap is left out. */
+fun parseHours(j: JSONObject): List<Hour> {
+    val h = j.optJSONObject("hourly") ?: return emptyList()
+    val at = h.getJSONArray("time"); val f = h.getJSONArray("temperature_2m"); val c = h.getJSONArray("weather_code"); val r = h.optJSONArray("precipitation_probability")
+    val off = java.time.ZoneOffset.ofTotalSeconds(j.optInt("utc_offset_seconds"))
+    return (0 until at.length()).filter { !f.isNull(it) && !c.isNull(it) }.map {
+        Hour(java.time.LocalDateTime.parse(at.getString(it)).toInstant(off).toEpochMilli(), f.getDouble(it).roundToInt(), c.getInt(it), r?.optInt(it, 0) ?: 0)
+    }
+}
 
 /**
  * Everything Home shows that comes from outside the launcher. Each feed is cached in
@@ -144,7 +156,7 @@ class Feeds(private val ctx: Context) {
         refreshCalendar()
         refreshHealth()
         val w = weather
-        if (force || w == null || now - w.at > 30 * 60_000 || w.place != placeTag(place)) refreshWeather(place)
+        if (force || w == null || now - w.at > 30 * 60_000 || w.hours.isEmpty() || w.place != placeTag(place)) refreshWeather(place)
     }
 
     private var lastPlace = ""
@@ -269,15 +281,27 @@ class Feeds(private val ctx: Context) {
         val lm = ctx.getSystemService(LocationManager::class.java)
         val best: Location? = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
             .maxByOrNull { it.time }
-        val loc = best ?: run {
-            if (Build.VERSION.SDK_INT < 30 || !lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) return null
-            val q = java.util.concurrent.ArrayBlockingQueue<Location?>(1)
-            lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, null, ctx.mainExecutor) { q.offer(it) }
-            q.poll(15, java.util.concurrent.TimeUnit.SECONDS)
-        } ?: return null
+        val loc = best ?: askWhere(lm)
+            // Yesterday's town beats no forecast at all.
+            ?: return sp.getString("lastWhere", null)?.split('|')?.let { it[0].toDouble() to it[1].toDouble() }
         // Two decimals (~1 km) is all a forecast needs; nothing finer leaves the phone.
         fun r(x: Double) = (x * 100).roundToInt() / 100.0
-        return r(loc.latitude) to r(loc.longitude)
+        return (r(loc.latitude) to r(loc.longitude)).also { sp.edit().putString("lastWhere", "${it.first}|${it.second}").apply() }
+    }
+
+    /** No app has asked lately, so nothing is remembered: ask each way the phone has, the cheapest first. */
+    @Suppress("MissingPermission")
+    private fun askWhere(lm: LocationManager): Location? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        for (p in listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
+            if (runCatching { lm.isProviderEnabled(p) }.getOrDefault(false).not()) continue
+            val q = java.util.concurrent.ArrayBlockingQueue<java.util.Optional<Location>>(1)
+            val stop = android.os.CancellationSignal()
+            if (runCatching { lm.getCurrentLocation(p, stop, ctx.mainExecutor) { q.offer(java.util.Optional.ofNullable(it)) } }.isFailure) continue
+            q.poll(12, java.util.concurrent.TimeUnit.SECONDS)?.orElse(null)?.let { return it }
+            stop.cancel()
+        }
+        return null
     }
 
     private fun get(url: String): String {
@@ -290,6 +314,7 @@ class Feeds(private val ctx: Context) {
     private fun fetchWeather(lat: Double, lon: Double, tag: String): Weather {
         val j = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min" +
+            "&hourly=temperature_2m,weather_code,precipitation_probability" +
             "&temperature_unit=fahrenheit&timezone=auto&forecast_days=7"))
         val cur = j.getJSONObject("current")
         val d = j.getJSONObject("daily")
@@ -298,7 +323,7 @@ class Feeds(private val ctx: Context) {
                 d.getJSONArray("temperature_2m_max").getDouble(it).roundToInt(),
                 d.getJSONArray("temperature_2m_min").getDouble(it).roundToInt())
         }
-        return Weather(cur.getDouble("temperature_2m"), cur.getInt("weather_code"), days, System.currentTimeMillis(), tag)
+        return Weather(cur.getDouble("temperature_2m"), cur.getInt("weather_code"), days, System.currentTimeMillis(), tag, parseHours(j))
     }
 
     /** City search for a fixed weather location: "Name, Region|lat|lon" entries, or null if it couldn't be asked. */
@@ -317,12 +342,15 @@ class Feeds(private val ctx: Context) {
 
     private fun weatherJson(w: Weather) = JSONObject().put("t", w.tempF).put("c", w.code).put("at", w.at).put("p", w.place)
         .put("d", JSONArray(w.days.map { JSONObject().put("d", it.date).put("c", it.code).put("h", it.hi).put("l", it.lo) }))
+        .put("h", JSONArray(w.hours.map { JSONArray(listOf(it.at, it.f, it.code, it.rain)) }))
 
     private fun parseWeather(o: JSONObject): Weather {
         val a = o.getJSONArray("d")
         return Weather(o.getDouble("t"), o.getInt("c"), (0 until a.length()).map {
             val d = a.getJSONObject(it); Day(d.getString("d"), d.getInt("c"), d.getInt("h"), d.getInt("l"))
-        }, o.getLong("at"), o.optString("p", "auto"))
+        }, o.getLong("at"), o.optString("p", "auto"), o.optJSONArray("h")?.let { h ->
+            (0 until h.length()).map { h.getJSONArray(it).run { Hour(getLong(0), getInt(1), getInt(2), getInt(3)) } }
+        }.orEmpty())
     }
 
     // ── Health Connect: steps and calories today ─────────────────────────────

@@ -6,6 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import net.jkos.launcher.tonearm.Resume
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -122,6 +130,10 @@ data class HomeModel(
     val shelf: Shelf = Shelf(),
     /** The news beside the date; null with it switched off, or before there is any. */
     val headline: Story? = null,
+    /** The record app is on its way: started, and not heard yet. */
+    val waking: Boolean = false,
+    /** Goes up each time the person comes back to Home. */
+    val visit: Int = 0,
 )
 
 interface HomeActions {
@@ -177,10 +189,12 @@ fun HomeScreen(a: MainActivity) {
         calendarDenied = f.calendarDenied, weatherIssue = f.weatherIssue, offline = Jkos.offline,
         playing = a.deck.last, shelf = Favorites.shelf(),
         headline = News.headline.takeIf { Ticker.on },
+        waking = Resume.starting != null, visit = a.resumes,
     )
     // Only while Home is drawn: nothing here runs, or fetches, behind another app.
     LaunchedEffect(now, Ticker.on, Ticker.every, Ticker.following) { if (Ticker.on) News.beat(now, Ticker.every, Ticker.following) }
-    LaunchedEffect(a.deck.now) { Favorites.heard(a.deck.now); if (a.deck.now?.pkg == Sessions.AUDIBLE) Favorites.reread() }
+    LaunchedEffect(a.deck.last, Favorites.starting, Favorites.list) { Favorites.heard(a.deck.last) }
+    LaunchedEffect(a.deck.now) { if (a.deck.now?.pkg == Sessions.AUDIBLE) Favorites.reread() }
     LaunchedEffect(Favorites.trouble) {
         Favorites.trouble?.let { t ->
             val pkg = if (t.startsWith("Audible")) Sessions.AUDIBLE else Sessions.PLEXAMP
@@ -240,7 +254,7 @@ fun duration(ms: Long): String {
     return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
 }
 
-private fun deg(f: Int, units: String) = if (units == "c") "${((f - 32) * 5.0 / 9).roundToInt()}°" else "$f°"
+internal fun deg(f: Int, units: String) = if (units == "c") "${((f - 32) * 5.0 / 9).roundToInt()}°" else "$f°"
 
 val STAT_OPTIONS = listOf("zone", "steps", "calories", "break", "tasks", "battery", "alarm", "none")
 
@@ -394,25 +408,23 @@ private fun BlockRow(row: List<Block>, m: HomeModel, act: HomeActions, l: Lines,
     }
 }
 
-/** Today and Weather, together on one card when they are neighbours, with as many lines as it holds. */
+/** Today with the weather at its foot when they are neighbours, or either one alone, with as many lines as the card holds. */
 @Composable
 private fun DayCard(row: List<Block>, m: HomeModel, act: HomeActions, l: Lines, size: Modifier) {
     val ink = LocalInk.current
+    val both = row.size == 2
     BoxWithConstraints(
-        size.fillMaxWidth().background(ink.card, PanelShape).border(2.dp, ink.ink.copy(alpha = 0.82f), PanelShape).padding(16.dp),
+        size.fillMaxWidth().background(ink.card, PanelShape).border(2.dp, ink.ink.copy(alpha = 0.82f), PanelShape)
+            // The weather line keeps the foot's own room, so that a finger low on it still finds it.
+            .padding(start = CARD_PAD.dp, top = CARD_PAD.dp, end = CARD_PAD.dp, bottom = if (both) 0.dp else CARD_PAD.dp),
     ) {
-        val today = row.any { it.kind == "today" }; val weather = row.any { it.kind == "weather" }
-        val events = if (today) dayRows(m, act) else emptyList()
-        val date = Instant.ofEpochMilli(m.now).atZone(m.zone).toLocalDate()
-        val days = m.weather?.let { daysFrom(it.days, date) }.orEmpty()
-        val room = maxHeight.value - (if (today) l.eventsHead else 0f) - (if (weather) l.daysHead else 0f) - (if (today && weather) l.rule else 0f)
-        val (e, d) = if (today) splitDay(room, l, events.size, if (weather) maxOf(days.size, 1) else 0)
-            else 0 to (room / l.day).toInt().coerceIn(1, maxOf(days.size, 1))
+        val high = maxHeight.value
+        if (both) { DayAndWeather(m, act, l, high); return@BoxWithConstraints }
         Column(Modifier.fillMaxSize()) {
-            row.forEachIndexed { i, b ->
-                // Whatever part of a line is left over goes to the rule, not to the foot.
-                if (i > 0) { Spacer(Modifier.weight(1f)); Spacer(Modifier.height(14.dp)); Perf(); Spacer(Modifier.height(12.dp)) }
-                if (b.kind == "today") TodayBlock(events, e, m, act, l) else WeatherBlock(days.take(d), m, act, l)
+            if (row[0].kind == "today") dayRows(m, act).let { TodayBlock(it, eventsIn(high - l.eventsHead, l, it.size), m, act, l) }
+            else {
+                val days = m.weather?.let { daysFrom(it.days, Instant.ofEpochMilli(m.now).atZone(m.zone).toLocalDate()) }.orEmpty()
+                WeatherBlock(days.take(((high - l.daysHead) / l.day).toInt().coerceAtLeast(1)), m, act, l)
             }
         }
     }
@@ -469,28 +481,34 @@ private fun RowScope.Stat(id: String, m: HomeModel, act: HomeActions) {
 }
 
 /** One line of the day: a phone calendar event or a BeigeBoard item. */
-private data class DayRow(val time: String, val sort: String, val title: String, val tag: String?, val done: Boolean?,
-                          val now: Boolean, val onTap: (() -> Unit)?)
+internal data class DayRow(val time: String, val sort: String, val title: String, val tag: String?, val done: Boolean?,
+                          val now: Boolean, val onTap: (() -> Unit)?,
+                          val from: Long? = null, val to: Long? = null)
 
-private fun dayRows(m: HomeModel, act: HomeActions): List<DayRow> {
+internal fun dayRows(m: HomeModel, act: HomeActions): List<DayRow> {
+    val date = Instant.ofEpochMilli(m.now).atZone(m.zone).toLocalDate()
+    fun at(t: String) = date.atTime(t.take(2).toInt(), t.drop(3).toInt()).atZone(m.zone)
     val hm = Instant.ofEpochMilli(m.now).atZone(m.zone).let { "%02d:%02d".format(it.hour, it.minute) }
     return buildList {
         m.events.forEach { e ->
             val b = Instant.ofEpochMilli(e.begin).atZone(m.zone)
             add(DayRow(if (e.allDay) "all day" else shortTime(b), if (e.allDay) "00:00" else "%02d:%02d".format(b.hour, b.minute),
-                e.title, null, null, !e.allDay && e.begin <= m.now && m.now < e.end) { act.calendarAt(e.begin) })
+                e.title, null, null, !e.allDay && e.begin <= m.now && m.now < e.end, { act.calendarAt(e.begin) },
+                e.begin.takeIf { !e.allDay }, e.end))
         }
         m.board.forEach { b ->
             val isNow = b.time != null && !b.done && (if (b.end != null) hm >= b.time && hm < b.end else false)
-            add(DayRow(b.time?.let { tm -> shortTime(LocalDate.now().atTime(tm.take(2).toInt(), tm.drop(3).toInt()).atZone(m.zone)) } ?: "today",
+            add(DayRow(b.time?.let { tm -> shortTime(at(tm)) } ?: "today",
                 b.time ?: "99", b.title, if (b.kind == "event") "jk·event" else "jk", if (b.checkable) b.done else null, isNow,
-                if (b.checkable) ({ act.toggle(b) }) else null))
+                if (b.checkable) ({ act.toggle(b) }) else null,
+                b.time?.let { at(it).toInstant().toEpochMilli() }, b.end?.let { at(it).toInstant().toEpochMilli() }))
         }
     }.sortedBy { it.sort }
 }
 
+/** [lit] marks the lines of one hour; [seen] is how many can be seen while the weather's hours cover the rest. */
 @Composable
-private fun TodayBlock(rows: List<DayRow>, room: Int, m: HomeModel, act: HomeActions, l: Lines) {
+internal fun TodayBlock(rows: List<DayRow>, room: Int, m: HomeModel, act: HomeActions, l: Lines, lit: (DayRow) -> Boolean = { false }, seen: Int? = null) {
     val ink = LocalInk.current
     val over = rows.size - room
     val whole = { act.wholeDay(rows.map { r -> "${r.time}  ${r.title}${if (r.done == true) " (done)" else ""}" to (r.onTap ?: {}) }) }
@@ -511,10 +529,17 @@ private fun TodayBlock(rows: List<DayRow>, room: Int, m: HomeModel, act: HomeAct
             T("Tap to show your calendar", Modifier.tap(onClick = act::grantCalendar).padding(vertical = 6.dp), size = 15.sp, color = ink.muted, maxLines = 1)
         rows.isEmpty() -> T("Nothing else today", Modifier.padding(vertical = 6.dp), size = 16.sp, color = ink.muted, maxLines = 1)
         else -> {
-            val shown = pickDay(rows, room) { it.done == true }
+            // Under the hours every line can be reached, and the list moves to the lit one.
+            val shown = if (seen != null && rows.size > room) rows else pickDay(rows, room) { it.done == true }
             val firstNow = shown.indexOfFirst { it.now }
-            shown.forEachIndexed { i, r ->
-                Row(Modifier.fillMaxWidth().height(l.event.dp).then(r.onTap?.let { Modifier.tap(onClick = it) } ?: Modifier), verticalAlignment = Alignment.CenterVertically) {
+            val lead = if (seen == null) 0 else (shown.indexOfFirst(lit).takeIf { it >= 0 }?.let { minOf(shown.indexOfLast(lit) - seen + 1, it) } ?: 0).coerceAtLeast(0)
+            val moved by animateFloatAsState(lead * l.event, tween(200), label = "list")
+            Column(if (seen == null) Modifier else Modifier.under().graphicsLayer { translationY = -moved.dp.toPx() }) { shown.forEachIndexed { i, r ->
+                val glow by animateFloatAsState(if (lit(r)) 1f else 0f, tween(140), label = "lit")
+                Row(Modifier.fillMaxWidth().height(l.event.dp).drawBehind {
+                    if (glow > 0f) { val out = 8.dp.toPx(); val by = 1.dp.toPx()
+                        drawRoundRect(ink.accent.copy(alpha = 0.2f * glow), Offset(-out, by), Size(size.width + out * 2, size.height - by * 2), CornerRadius(6.dp.toPx())) }
+                }.then(r.onTap?.let { Modifier.tap(onClick = it) } ?: Modifier), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(16.dp)) { if (i == firstNow) Led(true, color = ink.accent) }
                     T(r.time, Modifier.width((10 + 62 * l.fs).dp), size = 14.sp, color = ink.muted, maxLines = 1, role = Role.Readout)
                     T(r.title, Modifier.weight(1f), size = 16.sp, maxLines = 1, role = Role.Title, fx = if (r.done == true) Fx.None else Fx.Press,
@@ -522,7 +547,7 @@ private fun TodayBlock(rows: List<DayRow>, room: Int, m: HomeModel, act: HomeAct
                     r.done?.let { Check(it) }
                     if (r.done == null && r.tag != null) Eyebrow("jk", color = ink.secondary)
                 }
-            }
+            } }
         }
     }
 }
@@ -543,35 +568,21 @@ private fun Check(done: Boolean) {
     }
 }
 
+/** What moves up goes under the heading, not over it. */
+private fun Modifier.under() = drawWithContent {
+    val side = CARD_PAD.dp.toPx()
+    clipRect(left = -side, right = size.width + side) { this@drawWithContent.drawContent() }
+}
+
+/** The weather on a card of its own, where Today isn't its neighbour: as many days as it holds. */
 @Composable
 private fun WeatherBlock(days: List<Day>, m: HomeModel, act: HomeActions, l: Lines) {
-    val ink = LocalInk.current
     val today = Instant.ofEpochMilli(m.now).atZone(m.zone).toLocalDate()
     Box(Modifier.height(l.daysHead.dp)) { Eyebrow("Weather") }
-    if (days.isEmpty()) {
-        val issue = m.weatherIssue
-        val text = when (issue) {
-            null -> "Getting the forecast"
-            WeatherIssue.NeedsPermission -> "Tap to use this phone's location"
-            WeatherIssue.NoLocation -> "No location yet. Tap to pick a place"
-            WeatherIssue.Failed -> "No forecast. Tap to try again"
-        }
-        T(text, (if (issue != null) Modifier.tap { act.fixWeather(issue) } else Modifier).padding(vertical = 6.dp), size = 15.sp, color = ink.muted, maxLines = 1)
-        return
-    }
-    days.forEach { d ->
-        val (text, glyph) = Glyphs.weather(d.code)
-        val name = if (d.date == today.toString()) "Today" else LocalDate.parse(d.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US)
-        Row(Modifier.fillMaxWidth().height(l.day.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(name, Modifier.width((64 * l.fs).dp), size = 14.sp, color = ink.muted)
-            T(text, Modifier.weight(1f), size = 16.sp, maxLines = 1)
-            val wp = Glyphs.weatherPigment(d.code)
-            Glyph(glyph, 22.dp, wp)
-            Spacer(Modifier.width(14.dp))
-            T(deg(d.hi, m.config.units), Modifier.width((48 * l.fs).dp), size = 17.sp, weight = FontWeight.SemiBold, role = Role.Readout, fx = Fx.Press)
-            T(deg(d.lo, m.config.units), Modifier.width((40 * l.fs).dp), size = 15.sp, color = ink.muted, role = Role.Readout)
-        }
-    }
+    val issue = m.weatherIssue
+    if (days.isEmpty()) T(noForecast(issue), (if (issue != null) Modifier.tap { act.fixWeather(issue) } else Modifier).padding(vertical = 6.dp),
+        size = 15.sp, color = LocalInk.current.muted, maxLines = 1)
+    days.forEach { DayLine(it, today, m, l) }
 }
 
 @Composable

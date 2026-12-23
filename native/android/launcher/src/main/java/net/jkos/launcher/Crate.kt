@@ -88,6 +88,7 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.jkos.launcher.plex.Plex
+import net.jkos.launcher.plex.Names
 import net.jkos.launcher.plex.PlexItem
 import net.jkos.launcher.plex.sameName
 import net.jkos.launcher.tonearm.Disc
@@ -112,11 +113,32 @@ interface CrateActions {
     fun addThis() {}
 }
 
+/** What is on the record and could be kept: a whole album, playlist or book, never one song. [fav] is null until Plex can be asked. */
+data class Offer(val kind: String, val title: String, val art: ImageBitmap? = null, val fav: Fav? = null, val thumb: String? = null)
+
+/**
+ * The offer for [p]. A playlist where the player names it, else the song's album. With the library
+ * here, what isn't on the server is not offered, nor an album of a single song: that is a track.
+ */
+internal fun offerOf(p: Playing, list: List<Fav>, names: Names?, server: String): Offer? {
+    if (p.pkg == Sessions.AUDIBLE) return if (list.any { it.kind == Fav.BOOK }) null else Offer(Fav.BOOK, p.title, p.art, Fav.book)
+    val i = names?.let { it.playlist(p.queue) ?: it.album(p.album, p.artist) }
+    if (names != null) {
+        if (i == null || (i.kind == "album" && i.count == 1)) return null
+        val f = Fav(i.kind, i.title, i.by, i.key, server)
+        return if (list.any { it.id == f.id }) null else Offer(i.kind, i.title, p.art, f, i.thumb)
+    }
+    return if (p.album.isBlank() || list.any { it.kind == "album" && sameName(it.title, p.album) }) null else Offer("album", p.album, p.art)
+}
+
 @Composable
 fun CrateScreen(a: MainActivity) {
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val p = a.deck.last
-    CrateView(Favorites.shelf().discs, p?.takeIf(::newToCrate), object : CrateActions {
+    var asking by remember { mutableStateOf(false) }
+    val offer = remember(p, Favorites.list, Plex.names) { p?.let { offerOf(it, Favorites.list, Plex.names, Plex.server) } }
+    CrateView(Favorites.shelf().discs, offer, object : CrateActions {
         override fun close() { a.crate = false }
         override fun start(f: Fav) { a.crate = false; Favorites.start(f) }
         override fun remove(f: Fav) = Favorites.remove(f)
@@ -124,22 +146,24 @@ fun CrateScreen(a: MainActivity) {
         override fun moved() = Favorites.save()
         override fun search() { a.crate = false; a.screen = Screen.AddFavorite }
         override fun addThis() {
-            if (p?.pkg == Sessions.AUDIBLE) Favorites.add(Fav.book)
-            else if (p == null || Plex.signedIn != true) search()
-            else scope.launch {
-                val it = Plex.album(p.album, p.artist)
-                if (it == null) a.notice = Notice("Couldn't find ${p.album} on your server", "Search") { search() } else Favorites.add(Favorites.of(it), it.thumb)
+            val o = offer ?: return
+            if (asking) return
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (o.fav != null) { Favorites.add(o.fav, o.thumb, o.art, first = true); return }
+            if (Plex.signedIn != true || p == null) { search(); return }
+            // The titles aren't on the phone yet, so the server is asked, and the record says so meanwhile.
+            asking = true
+            scope.launch {
+                val it = try { Plex.album(p.album, p.artist) } finally { asking = false }
+                if (it == null || it.count == 1) a.notice = Notice("Couldn't find ${p.album} on your server", "Search") { search() }
+                else Favorites.add(Favorites.of(it), it.thumb, o.art, first = true)
             }
         }
-    })
+    }, asking = asking)
 }
 
-/** Whether what's on the record could be added. */
-private fun newToCrate(p: Playing) = if (p.pkg == Sessions.AUDIBLE) !Favorites.has(Fav.BOOK)
-    else p.album.isNotBlank() && Favorites.list.none { it.kind == "album" && sameName(it.title, p.album) }
-
 @Composable
-fun CrateView(discs: List<Disc>, now: Playing?, act: CrateActions, edit: Boolean = false) {
+fun CrateView(discs: List<Disc>, now: Offer?, act: CrateActions, edit: Boolean = false, asking: Boolean = false) {
     val ink = LocalInk.current
     var editing by remember { mutableStateOf(edit) }
     val away by rememberUpdatedState(act::close)
@@ -181,7 +205,7 @@ fun CrateView(discs: List<Disc>, now: Playing?, act: CrateActions, edit: Boolean
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = if (editing) 6.dp else 18.dp, bottom = 12.dp)) {
                 if (discs.isEmpty() && now == null) T("Search for an album, an artist or a playlist to keep here. Then swipe the record to play it.",
                     Modifier.padding(horizontal = 8.dp).padding(bottom = 12.dp), size = 15.sp, color = ink.muted, lineHeight = 21.sp)
-                Grid(discs, now.takeIf { !editing }, editing, act) { editing = true }
+                Grid(discs, now.takeIf { !editing }, editing, asking, act) { editing = true }
             }
         }
     }
@@ -189,7 +213,7 @@ fun CrateView(discs: List<Disc>, now: Playing?, act: CrateActions, edit: Boolean
 
 /** Three across, each in its place by number, so that they slide when the order changes. */
 @Composable
-private fun Grid(discs: List<Disc>, now: Playing?, editing: Boolean, act: CrateActions, edit: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun Grid(discs: List<Disc>, now: Offer?, editing: Boolean, asking: Boolean, act: CrateActions, edit: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val dense = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val w = maxWidth / 3
@@ -206,11 +230,11 @@ private fun Grid(discs: List<Disc>, now: Playing?, editing: Boolean, act: CrateA
     val begin by rememberUpdatedState(edit)
 
     Spacer(Modifier.height(h * ((discs.size + first + 2) / 3)))
-    if (now != null) Cell("Add this one", if (now.pkg == Sessions.AUDIBLE) "Current book" else now.album, w, h, Modifier.semantics { role = A11y.Button }.tap(onClick = act::addThis)) {
+    if (now != null) Cell(if (asking) "Adding…" else "Add " + kindName(now.kind).lowercase(), now.title, w, h, Modifier.semantics { role = A11y.Button }.tap(onClick = act::addThis)) {
         val ink = LocalInk.current
         Box(contentAlignment = Alignment.Center) {
-            Record(now.art, false, disc, Modifier.alpha(0.42f), arm = false)
-            Canvas(Modifier.size(disc + 8.dp)) {
+            Record(now.art, false, disc, Modifier.alpha(if (asking) 0.8f else 0.42f), arm = false)
+            if (!asking) Canvas(Modifier.size(disc + 8.dp)) {
                 val s = 2.dp.toPx(); val d = 5.dp.toPx()
                 drawCircle(ink.ink, size.width / 2 - s, style = Stroke(s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))))
                 val a = 11.dp.toPx()
@@ -229,7 +253,7 @@ private fun Grid(discs: List<Disc>, now: Playing?, editing: Boolean, act: CrateA
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                // "Add this one" leaves as editing begins, and everything moves up one.
+                                // The offer leaves as editing begins, and everything moves up one.
                                 finger = place(order.indexOfFirst { it.fav.id == id }); held = id; begin()
                             },
                             onDragEnd = { held = null; actions.moved() }, onDragCancel = { held = null; actions.moved() },

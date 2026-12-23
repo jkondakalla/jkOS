@@ -73,7 +73,10 @@ class ScreensTest {
 
     private val weather = Weather(48.0, 3, listOf(
         Day(today.toString(), 3, 48, 31), Day(today.plusDays(1).toString(), 3, 45, 30), Day(today.plusDays(2).toString(), 53, 55, 41),
-    ), now, "auto")
+    ), now, "auto", hours = List(72) { i ->
+        val h = i % 24; val wet = maxOf(0, 70 - 18 * kotlin.math.abs(h - 19))
+        Hour(at(0, 0) + i * 3_600_000L, 41 + (8 * kotlin.math.cos((h - 14) / 24.0 * 2 * Math.PI)).toInt(), if (wet > 50) 61 else if (wet > 20) 51 else 3, wet)
+    })
 
     private fun story(id: String, title: String, about: String, source: String, n: Int, min: Int) = Story(id, title, about, "https://example.com/$id", source, now - min * 60_000L, n, true)
     private val paper = listOf(
@@ -370,7 +373,7 @@ class ScreensTest {
         has = { it.key in setOf("r1", "p0", "p1", "f2") }, book = true, hasBook = true, bookTitle = "The Long Way", cover = { t -> t?.last()?.digitToInt()?.let { if (it == 0) cover() else discs[(it - 1) % 4 + 1].art } }) }
     private fun crate(name: String, deck: Boolean, dark: Boolean, edit: Boolean = false, some: List<Disc>? = null) = looks(name, deck, dark) {
         HomeView(model(it).copy(playing = song.copy(art = cover())), NoActions)
-        CrateView(some ?: discs, song.copy(art = cover(), album = "Harvest Moon"), object : CrateActions {}, edit)
+        CrateView(some ?: discs, Offer("album", "Harvest Moon", cover()), object : CrateActions {}, edit)
     }
     @Test fun crateJournalLight() = crate("70-crate-journal-light", false, false)
     @Test fun crateJournalDark() = crate("71-crate-journal-dark", false, true)
@@ -408,6 +411,100 @@ class ScreensTest {
         rule.waitForIdle()
         org.junit.Assert.assertEquals("The Moons", started?.title)
     }
+    // The weather line: a swipe is a day, a hold opens the hours, and neither reaches Home.
+    private fun line(face: String, deck: Boolean, events: Int = 0, body: () -> Unit) {
+        val c = Config(pinned = pinned.map { it.key }.take(4), styling = if (deck) "deck" else "journal").worn()
+        val more = List(events) { BoardItem(10L + it, "Something else ${it + 1}", "task", null, null, false) }
+        rule.setContent { Face(face, texture = c.texture, type = c.type, fx = c.fx, glass = c.glass) {
+            HomeView(model(c).let { it.copy(board = it.board + more, pinned = pinned.take(4)) }, object : HomeActions by NoActions {
+                override fun drawer() = error("the swipe reached Home"); override fun shade() = error("the swipe reached Home")
+                override fun holdPaper() = error("the hold reached Home")
+            })
+        } }
+        body()
+    }
+    private fun day(says: String) = rule.onNodeWithContentDescription(says)
+    private val nowDay = "Today: Cloudy, 31° to 48°"
+    private fun swipeDays(name: String, face: String, deck: Boolean) = line(face, deck) {
+        val next = today.plusDays(1).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)
+        rule.onRoot().captureNode(out("$name-rest"))
+        day(nowDay).performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, -4.dp.toPx())) } }
+        rule.waitForIdle()
+        rule.onRoot().captureNode(out("$name-swiping"))
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        day("$next: Cloudy, 30° to 45°").performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, 8.dp.toPx())) }; up() }
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        // Down again at the first day goes nowhere.
+        day(nowDay).performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, 8.dp.toPx())) }; up() }
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        day(nowDay).assertExists()
+    }
+    private fun holdDay(name: String, face: String, deck: Boolean, share: Float, events: Int = 0) = line(face, deck, events) {
+        day(nowDay).performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+        rule.onRoot().performTouchInput { moveTo(androidx.compose.ui.geometry.Offset(width * share, height * 0.8f)) }
+        rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+        rule.onRoot().captureNode(out(name))
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+        day(nowDay).assertExists()
+    }
+    @Test fun weatherSwipe() = swipeDays("98-weather-journal", "jkos", false)
+    @Test fun weatherSwipeDeck() = swipeDays("99-weather-deck-dark", "oled", true)
+    @Test fun weatherHold() = holdDay("100-weather-hold-journal", "jkos", false, 0.49f)
+    @Test fun weatherHoldDeck() = holdDay("101-weather-hold-deck-dark", "oled", true, 0.49f)
+    @Test fun weatherHoldLong() = holdDay("102-weather-hold-long-list", "night", false, 0.49f, events = 12)
+    @Test fun weatherHoldNow() = holdDay("103-weather-hold-moss", "moss", true, 0.02f)
+    @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)
+    fun weatherHoldLarge() = holdDay("104-weather-hold-large-text", "jkos", false, 0.7f)
+
+    // The song always has a place among the favorites, wherever it came from.
+    @Test fun theSongIsAlwaysInTheRing() {
+        val started = mutableListOf<String>(); var toggled = 0
+        val c = Config(pinned = pinned.map { it.key }).worn()
+        val soul = discs[1].fav.id
+        var shelf by mutableStateOf(Shelf(discs, on = soul))
+        rule.setContent { Face(Looks.face(false, false), texture = c.texture) {
+            HomeView(model(c).copy(playing = song, shelf = shelf), object : HomeActions by NoActions {
+                override fun start(f: Fav) { started += f.title }
+                override fun music(cmd: String) { toggled++ }
+            })
+        } }
+        fun disc(says: String) = rule.onNodeWithContentDescription(says)
+        fun androidx.compose.ui.test.SemanticsNodeInteraction.swipe(dy: Int, wait: Long = 1_500) {
+            performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, (dy / 8f).dp.toPx())) }; up() }
+            rule.mainClock.advanceTimeBy(wait); rule.waitForIdle()
+        }
+        // It plays from the playlist: that is right before the song, and can be started again.
+        disc("Harvest Moon, Neil Young").swipe(40)
+        org.junit.Assert.assertEquals(listOf("Sunday soul"), started)
+        disc("Harvest Moon, Neil Young").swipe(-40)
+        org.junit.Assert.assertEquals(listOf("Sunday soul", "Slow water"), started)
+        // Away and back to the song starts nothing.
+        rule.mainClock.autoAdvance = false
+        disc("Harvest Moon, Neil Young").swipe(-40, 300)
+        disc("Slow water, Album").swipe(40, 300)
+        rule.mainClock.autoAdvance = true; rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        disc("Harvest Moon, Neil Young").assertExists()
+        org.junit.Assert.assertEquals(2, started.size)
+        // A tap on the one swiped to starts it there and then, and doesn't pause the song.
+        rule.mainClock.autoAdvance = false
+        disc("Harvest Moon, Neil Young").swipe(-40, 300)
+        disc("Slow water, Album").performTouchInput { down(center); up() }
+        rule.mainClock.advanceTimeBy(100)
+        org.junit.Assert.assertEquals(listOf("Slow water") to 0, started.drop(2) to toggled)
+        rule.mainClock.autoAdvance = true; rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        org.junit.Assert.assertEquals(3, started.size)
+        // On its way: the favorite's own name. Then the song's.
+        shelf = Shelf(discs, on = soul, starting = soul); rule.waitForIdle()
+        disc("Sunday soul, Playlist").assertExists()
+        shelf = Shelf(discs, on = soul); rule.waitForIdle()
+        disc("Harvest Moon, Neil Young").performTouchInput { down(center); up() }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(1, toggled)
+    }
+
     // A thumb is seldom right on the disc. Every one of these used to open Apps or the shade instead.
     @Test fun swipesNearTheRecordAreItsOwn() {
         val started = mutableListOf<String>()

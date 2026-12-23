@@ -3,18 +3,22 @@ package net.jkos.launcher.tonearm
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -26,6 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.android.gms.wearable.Asset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
@@ -114,7 +125,8 @@ class SessionWatcher(private val c: Context, private val changed: (metadata: Boo
 }
 
 /** What's on the record: a plain value, for Home and Tonearm to draw. */
-data class Playing(val title: String, val artist: String, val app: String, val pkg: String, val playing: Boolean, val art: ImageBitmap? = null, val album: String = "")
+data class Playing(val title: String, val artist: String, val app: String, val pkg: String, val playing: Boolean, val art: ImageBitmap? = null, val album: String = "",
+                   /** What the player says it is going through: a playlist's name, where it gives one. */ val queue: String = "")
 
 /** What was on the record last, from the files the watcher keeps. Never playing: a press resumes it. */
 fun lastRecord(c: Context, file: String = WatchFiles.RECORD): Playing? = WatchFiles.read(c, file)?.let {
@@ -152,7 +164,7 @@ class Deck(ctx: Context) {
             if (src == null) { art = null; artOf = null }
             else if (artOf?.sameAs(src) != true) { artOf = src; art = runCatching { Sessions.square(src, 256).asImageBitmap() }.getOrNull() }
             Playing(meta.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty().ifBlank { "Untitled" }, meta.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
-                nameOf(m.packageName), m.packageName, m.playbackState?.state in Sessions.PLAYING, art, meta.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty())
+                nameOf(m.packageName), m.packageName, m.playbackState?.state in Sessions.PLAYING, art, meta.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(), m.queueTitle?.toString().orEmpty())
         }
         // The watcher writes it in its own process, a moment after the music ends or changes.
         last = now ?: Resume.any(c)?.let { pkg ->
@@ -165,33 +177,43 @@ class Deck(ctx: Context) {
 
 /** Play, pause and skip, on the record app's own session. */
 object Transport {
-    private fun top(c: Context) = Sessions.now(c).firstOrNull()
-
-    /** With no session left (the app was closed), play starts the last record app again. */
-    fun toggle(c: Context) {
-        val m = top(c) ?: return Resume.play(c)
-        if (m.playbackState?.state in Sessions.PLAYING) m.transportControls.pause() else m.transportControls.play()
+    /** With no music loaded (the app was closed), play starts the last record app again. */
+    fun toggle(c: Context) = Resume.onMain {
+        val m = Sessions.now(c).firstOrNull()
+        when {
+            m?.playbackState?.state in Sessions.PLAYING -> { Resume.cancel(); m?.transportControls?.pause() }
+            // On its way already: a second, impatient press must not undo the first.
+            Resume.starting != null || Favorites.starting != null -> {}
+            else -> Resume.play(c, m?.takeIf(Sessions::live)?.packageName ?: Resume.any(c))
+        }
     }
     fun previous(c: Context) = skip(c) { skipToPrevious() }
     fun next(c: Context) = skip(c) { skipToNext() }
 
-    private fun skip(c: Context, how: MediaController.TransportControls.() -> Unit) {
-        val go = { m: MediaController? -> m?.transportControls?.run { how(); play() }; Unit }
-        top(c)?.let { go(it); return }
-        Resume.any(c)?.let { Resume.session(c, it, go) }
+    private fun skip(c: Context, how: MediaController.TransportControls.() -> Unit) = Resume.onMain {
+        val m = Sessions.now(c).firstOrNull()?.takeIf(Sessions::live)
+        if (m != null) m.transportControls.run { how(); play() }
+        else if (Resume.starting == null) Resume.play(c) { Resume.of(c, it)?.transportControls?.how() }
     }
 }
 
 /**
- * Starts the last record app when it has no session. Binding to its MediaBrowserService starts the
- * app and its session even when it turns the connection down (Plexamp lets only Android Auto
- * browse); play then goes to that session. A command on a session lets an app start playing from
- * the background; a media button broadcast mostly doesn't, so it is the last resort.
+ * Starts the last record app when it isn't running, and stays with it until music is heard. An app
+ * that was closed answers before it has loaded its queue, and a play that comes that early is lost.
+ *
+ * In order: the way a headset's button starts it, where Android would send that button to this very
+ * app; then its MediaBrowserService, which starts the app and its session even when it turns the
+ * connection down (Plexamp lets only Android Auto browse), with play pressed until it is heard; and
+ * at the last the app itself is opened, which Android lets only the screen in front do.
  */
 object Resume {
     private val main = Handler(Looper.getMainLooper())
-    private var browser: MediaBrowser? = null
-    private var attempt = 0
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+    /** The app being started, until it is heard or given up on. */
+    var starting by mutableStateOf<String?>(null); private set
+
+    fun onMain(what: () -> Unit) { main.post(what) }
 
     fun remember(c: Context, pkg: String) {
         if (last(c) != pkg) WatchFiles.write(c, WatchFiles.LAST, JSONObject().put("package", pkg))
@@ -204,39 +226,82 @@ object Resume {
 
     private fun has(c: Context, pkg: String) = c.packageManager.getLaunchIntentForPackage(pkg) != null
 
-    fun play(c: Context, pkg: String? = any(c)) {
+    fun of(c: Context, pkg: String): MediaController? = Sessions.now(c).firstOrNull { it.packageName == pkg }
+
+    fun play(c: Context, pkg: String? = any(c), then: (String) -> Unit = {}) {
         val app = c.applicationContext
+        job?.cancel()
         if (pkg == null) return
-        session(app, pkg) { m ->
-            if (m != null) m.transportControls.play()
-            else for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) app.sendBroadcast(
-                Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(a, KeyEvent.KEYCODE_MEDIA_PLAY)))
+        job = scope.launch {
+            if (started(app, pkg)) then(pkg)
+            else if (Favorites.front) Favorites.trouble = if (pkg == Sessions.AUDIBLE) "Audible didn't start" else "Plexamp didn't start"
         }
+    }
+
+    fun cancel() { job?.cancel() }
+
+    /** Whether [pkg] plays, in the end. */
+    suspend fun started(app: Context, pkg: String): Boolean = withContext(Dispatchers.Main.immediate) {
+        starting = pkg
+        try {
+            if (of(app, pkg) == null && button(app, pkg) && heard(app, pkg, 3_000)) return@withContext true
+            val m = session(app, pkg)
+            if (press(app, pkg, m, 5)) return@withContext true
+            if (!Favorites.front) {
+                // From the watch, or with Home gone: no screen may be opened. A media button sent straight to the app is what is left.
+                for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) app.sendBroadcast(
+                    Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(a, KeyEvent.KEYCODE_MEDIA_PLAY)))
+                return@withContext heard(app, pkg, 3_000)
+            }
+            val open = app.packageManager.getLaunchIntentForPackage(pkg) ?: return@withContext false
+            if (runCatching { app.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) return@withContext false
+            press(app, pkg, m, 12)
+        } finally { starting = null }
+    }
+
+    /** Play, again and again until it is heard. */
+    private suspend fun press(c: Context, pkg: String, m: MediaController?, times: Int): Boolean {
+        repeat(times) { (of(c, pkg) ?: m)?.transportControls?.play(); if (heard(c, pkg, 1_500)) return true }
+        return false
+    }
+
+    private suspend fun heard(c: Context, pkg: String, ms: Long): Boolean {
+        repeat((ms / 150).toInt()) { delay(150); if (plays(of(c, pkg))) return true }
+        return false
+    }
+
+    /** Loading without a title is an app starting up, not music. */
+    private fun plays(m: MediaController?) = m?.playbackState?.state.let { it == PlaybackState.STATE_PLAYING || (it in Sessions.PLAYING && m?.metadata != null) }
+
+    /** The headset's button, but only where it would land on [pkg]: else it could start any app's sound. */
+    private fun button(c: Context, pkg: String): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val to = runCatching { c.getSystemService(MediaSessionManager::class.java).mediaKeyEventSessionPackageName }.getOrNull()
+        if (to != pkg) return false
+        val audio = c.getSystemService(AudioManager::class.java)
+        return runCatching { for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) audio.dispatchMediaKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_MEDIA_PLAY)) }.isSuccess
     }
 
     /** [pkg]'s session, waking the app for it if it has to; null if none came. */
-    fun session(c: Context, pkg: String, then: (MediaController?) -> Unit) { val app = c.applicationContext; main.post { start(app, pkg, then) } }
-
-    private fun start(c: Context, pkg: String, then: (MediaController?) -> Unit) {
-        val mine = ++attempt
-        Sessions.now(c).firstOrNull { it.packageName == pkg }?.let { then(it); return }
-        browser?.disconnect(); browser = null
-        val service = c.packageManager.queryIntentServices(Intent(MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg), 0).firstOrNull()?.serviceInfo
-        if (service != null) runCatching {
-            val hints = Bundle().apply { putBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT, true) }
-            browser = MediaBrowser(c, ComponentName(service.packageName, service.name), object : MediaBrowser.ConnectionCallback() {}, hints).also { it.connect() }
+    suspend fun session(c: Context, pkg: String): MediaController? = withContext(Dispatchers.Main.immediate) {
+        of(c, pkg)?.let { return@withContext it }
+        val service = c.packageManager.queryIntentServices(Intent(MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg), 0).firstOrNull()?.serviceInfo ?: return@withContext null
+        val name = ComponentName(service.packageName, service.name)
+        // Ours, beside the browser's: that one is dropped the moment the app turns it down, and the app would be stopped while it loads.
+        val hold = object : ServiceConnection {
+            override fun onServiceConnected(n: ComponentName?, b: IBinder?) {}
+            override fun onServiceDisconnected(n: ComponentName?) {}
         }
-        wait(c, pkg, mine, SystemClock.elapsedRealtime(), then)
-    }
-
-    private fun wait(c: Context, pkg: String, mine: Int, since: Long, then: (MediaController?) -> Unit) {
-        if (mine != attempt) return
-        val m = Sessions.now(c).firstOrNull { it.packageName == pkg }
-            ?: browser?.takeIf { it.isConnected }?.let { MediaController(c, it.sessionToken) }
-        if (m == null && SystemClock.elapsedRealtime() - since < 6_000) { main.postDelayed({ wait(c, pkg, mine, since, then) }, 150); return }
-        then(m)
-        // Held a while: some apps tie their service's life to the connection.
-        main.postDelayed({ if (mine == attempt) { browser?.disconnect(); browser = null } }, 10_000)
+        runCatching { c.bindService(Intent(MediaBrowserService.SERVICE_INTERFACE).setComponent(name), hold, Context.BIND_AUTO_CREATE) }
+        val hints = Bundle().apply { putBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT, true) }
+        val browser = runCatching { MediaBrowser(c, name, object : MediaBrowser.ConnectionCallback() {}, hints).also { it.connect() } }.getOrNull()
+        // Long enough for the slowest start; by then what plays keeps itself alive.
+        main.postDelayed({ runCatching { browser?.disconnect() }; runCatching { c.unbindService(hold) } }, 30_000)
+        repeat(40) {
+            (of(c, pkg) ?: browser?.takeIf { it.isConnected }?.let { MediaController(c, it.sessionToken) })?.let { return@withContext it }
+            delay(150)
+        }
+        null
     }
 }
 

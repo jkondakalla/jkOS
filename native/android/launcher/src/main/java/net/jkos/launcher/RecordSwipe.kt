@@ -35,6 +35,8 @@ internal class RecordSwipe {
     var travel = 1f
     var many = false
     var step: (Int) -> Unit = {}
+    /** Whether there is one that way. The records go round; days have a first and a last. */
+    var can: (Int) -> Boolean = { true }
     private var finger = 0f
     private var stepped = false
 
@@ -44,16 +46,17 @@ internal class RecordSwipe {
 
     fun drag(dy: Float) {
         finger += dy / travel
+        while (many && finger < -0.5f && can(1)) { finger += 1f; go(1) }
+        while (many && finger > 0.5f && can(-1)) { finger -= 1f; go(-1) }
         // Nowhere to go: it gives a little.
-        if (!many) { finger = finger.coerceIn(-0.5f, 0.5f); at = finger * 0.2f; return }
-        while (finger < -0.5f) { finger += 1f; go(1) }
-        while (finger > 0.5f) { finger -= 1f; go(-1) }
+        if (!many || !can(if (finger < 0) 1 else -1)) { finger = finger.coerceIn(-0.5f, 0.5f); at = finger * 0.2f; return }
         at = snap(finger)
     }
 
     /** Into the nearest place, and a short swipe is always worth one. */
     suspend fun end() {
-        if (many && !stepped && abs(finger) > 0.1f) { val by = if (finger < 0) 1 else -1; at += by; go(by) }
+        val by = if (finger < 0) 1 else -1
+        if (many && !stepped && abs(finger) > 0.1f && can(by)) { at += by; go(by) }
         held = false
         animate(at, 0f, animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow * 1.6f)) { v, _ -> if (!held) at = v }
     }

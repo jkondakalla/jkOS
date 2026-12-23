@@ -192,15 +192,16 @@ permissions, Tonearm's guards, exported components, redirect filter, package vis
 `jkos/SessionStore.kt` writes jkOS data (Keystore-sealed). Renders:
 `pnpm android:build -- :launcher:testDebugUnitTest -Pjkos.screens` → `launcher/build/screens/`.
 
-- **The masthead is fixed** (`Masthead.kt`): date tab, temperature, clock and the lines beside it.
+- **The masthead is fixed** (`Masthead.kt`): date tab, the headline, clock and the lines beside it.
   It is the standard jkOS part over every arrangement, so it is not a `Block` and no setting moves,
   sizes or hides it. The clock (`BigTime`), Fraunces on light and Josefin Slab on dark, fills one box in every look: same figure height, same cell
   per digit, same foot line, with AM/PM pinned to it. Beside it is the record, always (`MastheadPlayer`): what
   is playing, or was last. Without a record app or access to it, battery and alarm (`MastheadInfo`).
 - **Home is one page and never scrolls.** Under the masthead is a list of blocks (`Block` in
   `Logic.kt`, saved in `Config.blocks`): readouts, today, weather, any app's widget. `shareOut` gives
-  each row its height so the page is exactly full; `splitDay` decides how many events and forecast
-  days fit, and "+N more" opens the whole day. `HomeRoom.fits` is asked before anything is added: a
+  each row its height so the page is exactly full; `eventsIn` decides how many events
+  fit, and "+N more" opens the whole day. Beside Today the weather is one line at its foot (`DayWeather.kt`): a swipe goes through
+  the days, a hold opens the hours inside the card, with the finger as the time and what is on then lit in the list. `HomeRoom.fits` is asked before anything is added: a
   widget that won't fit is offered another's place. If large text or a turned phone leaves too
   little, the last blocks give way and a line says which. `Lines` holds the line heights both the
   sums and the drawing use, so change them there.
@@ -277,6 +278,13 @@ permissions, Tonearm's guards, exported components, redirect filter, package vis
     Plexamp documents no way to start one from outside, so `Starter` tries several, listens to its session for
     the right music, and remembers per kind which one worked. Tonearm's page shows what came of each. Proven
     against a stand-in on the emulator only, until someone has read that page on a phone with Plexamp.
+  - *Starting a closed player* (`Resume`): it answers before its queue is loaded, and a play that early is
+    lost, so play is pressed until music is heard, and the app's service is held meanwhile. Only then, and
+    only from Home, is the app opened. The watch comes in through `:tonearm`, where no screen may be opened.
+    `Starter` counts no way as failed while the player was still starting.
+  - *The song always has its own place in the swipe* (`Shelf.ring`), right after the playlist or artist it was
+    started from; a favorite album or book that is on is that place. What can be added is a whole album, playlist or book
+    (`offerOf`), never a song.
   - *Search asks Plex, not Plexamp*, which lets no app browse it (`plex/`). The person signs in on Plex's own
     page (a PIN). Titles are kept on the phone and searched there; covers come from the server. § 7b of
     check:native holds where the token is kept and where it may go; CONTROLS.md CF-5 says why.

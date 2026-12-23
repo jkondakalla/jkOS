@@ -165,14 +165,52 @@ class LogicTest {
     }
 
     @Test fun `the day's lines never pass their room`() {
-        for (room in 80..700 step 5) for (events in 0..14) for (days in 0..7) {
-            val (e, d) = splitDay(room.toFloat(), l, events, days)
-            assertEquals("$room $events $days", true, e * l.event + d * l.day <= room || (e == 1 && d <= 1))
-            assertEquals(true, e <= maxOf(events, 1) && d <= days)
+        for (room in 80..700 step 5) for (events in 0..14) {
+            val e = eventsIn(room.toFloat(), l, events)
+            assertEquals("$room $events", true, e == 1 || e * l.event <= room)
+            assertEquals(true, e <= maxOf(events, 1))
         }
-        // A quiet day gives its room to the forecast; a busy one keeps three days of it.
-        assertEquals(1 to 7, splitDay(400f, l, 1, 7))
-        assertEquals(3, splitDay(400f, l, 14, 7).second)
+        // Beside Today the weather is one line, whatever the room: the rest is the list's.
+        assertEquals(l.rule + l.day, partOf(day, l).min - partOf(listOf(Block("today")), l).min, 0.01f)
+    }
+
+    private val z = java.time.ZoneId.of("America/Chicago")
+    private val d23 = LocalDate.of(2026, 12, 23)
+    private fun ms(h: Int, m: Int = 0, d: LocalDate = d23) = d.atTime(h, m).atZone(z).toInstant().toEpochMilli()
+    private val hourly = (0 until 72).map { Hour(ms(0) + it * 3_600_000L, 40, 3, 0) }
+    private fun span(day: LocalDate, now: Long) = hoursOf(hourly, day.toString(), now, z).let { shortHour(it.first().at, z) to shortHour(it.last().at, z) to it.size }
+
+    @Test fun `a hold shows the rest of today, on to morning in the evening, and another day whole`() {
+        assertEquals("2p" to "12a" to 11, span(d23, ms(14, 58)))
+        assertEquals("5p" to "12a" to 8, span(d23, ms(17, 59)))
+        assertEquals("6p" to "6a" to 13, span(d23, ms(18)))
+        assertEquals("11p" to "6a" to 8, span(d23, ms(23, 30)))
+        assertEquals("6a" to "12a" to 19, span(d23.plusDays(1), ms(14, 58)))
+        assertEquals(emptyList<Hour>(), hoursOf(emptyList(), d23.toString(), ms(9), z))
+    }
+
+    @Test fun `an hour lights what is on in it`() {
+        fun lit(h: Int, from: Long?, to: Long?) = during(from, to, ms(h))
+        assertEquals(listOf(false, true, false), listOf(14, 15, 16).map { lit(it, ms(15, 30), ms(16)) })
+        assertEquals(listOf(false, true, true, false), listOf(18, 19, 20, 21).map { lit(it, ms(19), ms(20, 30)) })
+        assertEquals("no end", listOf(false, true, false), listOf(16, 17, 18).map { lit(it, ms(17, 30), null) })
+        assertEquals("no time", false, lit(9, null, null))
+    }
+
+    @Test fun `hours come in as moments, by the reply's own offset, without the gaps`() {
+        val j = org.json.JSONObject("""{"utc_offset_seconds":-21600,"hourly":{"time":["2026-12-23T15:00","2026-12-23T16:00","2026-12-23T17:00"],
+            "temperature_2m":[47.6,null,44.2],"weather_code":[3,3,61],"precipitation_probability":[0,10,null]}}""")
+        assertEquals(listOf(Hour(ms(15), 48, 3, 0), Hour(ms(17), 44, 61, 0)), parseHours(j))
+        assertEquals(emptyList<Hour>(), parseHours(org.json.JSONObject("{}")))
+    }
+
+    @Test fun `days stop at the first and the last, records go round`() {
+        val s = RecordSwipe(); var at = 0
+        s.travel = 100f; s.many = true; s.step = { at += it }; s.can = { at + it in 0..2 }
+        s.begin(); s.drag(300f); assertEquals(0, at)
+        s.begin(); s.drag(-900f); assertEquals(2, at)
+        assertEquals(true, kotlin.math.abs(s.at) <= 0.11f)
+        s.can = { true }; s.begin(); s.drag(-100f); assertEquals(3, at)
     }
 
     @Test fun `today and weather part when only one fits`() {
@@ -289,9 +327,51 @@ class LogicTest {
         assertFalse(isPlaying(album, now.copy(playing = false), null))
         assertFalse(isPlaying(album, now.copy(album = "Let's Get It On"), null))
         assertTrue(isPlaying(Fav("artist", "Marvin Gaye"), now, null))
+        assertTrue(isPlaying(Fav("artist", "Marvin Gaye"), now.copy(artist = "Marvin Gaye & Tammi Terrell"), null))
+        assertFalse(isPlaying(Fav("artist", "Marvin"), now.copy(artist = "Marvins"), null))
         val list = Fav("playlist", "Kitchen")
         assertFalse(isPlaying(list, now, now))
         assertTrue(isPlaying(list, now.copy(title = "Inner City Blues"), now))
+    }
+
+    private val book = Fav.book
+    private val water = Fav("album", "Slow Water", "Slow Tide", "2", "s"); private val soul = Fav("playlist", "Sunday soul", "", "1", "s"); private val moons = Fav("artist", "The Moons", "", "4", "s")
+    private fun plays(album: String, artist: String = "Slow Tide", pkg: String = Sessions.PLEXAMP, queue: String = "") = Playing("A song", artist, "", pkg, true, null, album, queue)
+
+    @Test fun whatIsOnIsKnownWhereverItWasStarted() {
+        val all = listOf(book, soul, water, moons)
+        assertEquals("a favorite album, started in Plexamp", water.id, onNow(all, null, plays("Slow water")))
+        assertEquals(null, onNow(all, water.id, plays("Another")))
+        assertEquals("a playlist can't be told by its songs", soul.id, onNow(all, soul.id, plays("Slow water")))
+        assertEquals(Fav.BOOK, onNow(all, soul.id, plays("", pkg = Sessions.AUDIBLE)))
+        assertEquals(null, onNow(all, book.id, plays("Another")))
+        assertEquals("two of one name, neither by this artist", null, onNow(listOf(water, water.copy(key = "9", by = "X")), null, plays("Slow water", "Y")))
+    }
+
+    @Test fun theSongHasAPlaceInTheRing() {
+        val d = listOf(book, soul, water).map { Disc(it, null) }
+        fun ring(on: Fav?, starting: Fav? = null) = Shelf(d, on?.id, starting?.id).ring().let { (r, i) -> r.map { it?.fav?.kind ?: "song" } to i }
+        assertEquals(listOf("song", "book", "playlist", "album") to 0, ring(null))
+        assertEquals(listOf("book", "playlist", "song", "album") to 2, ring(soul))
+        assertEquals(listOf("book", "playlist", "album") to 1, ring(soul, soul))
+        assertEquals(listOf("book", "playlist", "album") to 2, ring(water))
+        assertEquals(listOf("song") to 0, Shelf().ring().let { (r, i) -> r.map { "song" } to i })
+    }
+
+    @Test fun anAlbumOrPlaylistIsOfferedNeverASong() {
+        val names = Names(listOf(PlexItem("2", "album", "Slow Water", "Slow Tide", "/t/2", count = 9), PlexItem("3", "album", "One Song", "Slow Tide", count = 1),
+            PlexItem("4", "playlist", "Kitchen", count = 40), PlexItem("5", "album", "Hits", "A", count = 9), PlexItem("6", "album", "Hits", "B", count = 9)))
+        fun offer(p: Playing, has: List<Fav> = emptyList(), n: Names? = names) = offerOf(p, has, n, "s")?.let { "${it.kind} ${it.title} ${it.fav?.key}" }
+        assertEquals("album Slow Water 2", offer(plays("slow water")))
+        assertEquals("playlist Kitchen 4", offer(plays("Slow Water", queue = "Kitchen")))
+        assertEquals("a single", null, offer(plays("One Song")))
+        assertEquals("not on the server", null, offer(plays("Nowhere")))
+        assertEquals("no album", null, offer(plays("")))
+        assertEquals("album Hits 6", offer(plays("Hits", "B"))); assertEquals("whose?", null, offer(plays("Hits", "C")))
+        assertEquals("in already", null, offer(plays("Slow Water"), listOf(water)))
+        assertEquals("the titles aren't here yet", "album Slow Water null", offer(plays("Slow Water"), n = null))
+        assertEquals(book, offerOf(plays("", pkg = Sessions.AUDIBLE), emptyList(), names, "s")?.fav)
+        assertEquals(null, offer(plays("", pkg = Sessions.AUDIBLE), listOf(book)))
     }
 
     @Test fun aWayThatWorkedComesFirstAndOneThatFailedNotAgain() {

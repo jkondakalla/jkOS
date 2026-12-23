@@ -65,6 +65,23 @@ private val GAPS = Regex("[^\\p{L}\\p{N}]+")
 private val QUOTES = Regex("['’‘`]")
 private fun split(s: String): List<String> = fold(s).replace(QUOTES, "").split(GAPS).filter { it.isNotEmpty() }.ifEmpty { listOf(fold(s)) }
 
+/** A name without its accents, quotes, case and marks: the same for all its spellings. */
+internal fun nameKey(s: String): String = split(s).joinToString(" ")
+
+/** Whether [who] is one of the artists in [all]: "The Moons" is in "The Moons & Slow Tide". */
+fun amongNames(who: String, all: String): Boolean = who.isNotBlank() && " ${nameKey(who)} " in " ${nameKey(all)} "
+
+/** The albums and playlists by [nameKey], so that what's playing is found at once in a library of any size. */
+class Names(items: List<PlexItem>) {
+    private val by = items.filter { it.kind != "artist" }.groupBy { nameKey(it.title) }
+    fun album(title: String, artist: String): PlexItem? {
+        if (title.isBlank()) return null
+        val same = by[nameKey(title)].orEmpty().filter { it.kind == "album" }
+        return same.firstOrNull { sameName(it.by, artist) } ?: same.singleOrNull()
+    }
+    fun playlist(title: String): PlexItem? = if (title.isBlank()) null else by[nameKey(title)].orEmpty().singleOrNull { it.kind == "playlist" }
+}
+
 /** The same name, whatever its accents, quotes, case and marks. */
 fun sameName(a: String, b: String): Boolean = a.isNotBlank() && split(a) == split(b)
 

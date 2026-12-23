@@ -18,20 +18,20 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import net.jkos.launcher.plex.Plex
 import net.jkos.launcher.plex.PlexItem
+import net.jkos.launcher.plex.amongNames
 import net.jkos.launcher.plex.sameName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import kotlin.coroutines.resume
 
 /** A record on the shelf: an album, artist or playlist in Plexamp, or [BOOK], whatever Audible is in the middle of. */
 data class Fav(val kind: String, val title: String, val by: String = "", val key: String = "", val server: String = "") {
     val id get() = if (kind == BOOK) BOOK else "$server/$kind/$key"
+    /** One record from end to end, so that a song can be told to be from it. */
+    val whole get() = kind == BOOK || kind == "album"
     fun json(): JSONObject = JSONObject().put("kind", kind).put("title", title).put("by", by).put("key", key).put("server", server)
     companion object {
         const val BOOK = "book"
@@ -44,7 +44,29 @@ data class Fav(val kind: String, val title: String, val by: String = "", val key
 data class Disc(val fav: Fav, val art: ImageBitmap?, val title: String = fav.title, val under: String = kindName(fav.kind))
 fun kindName(kind: String) = when (kind) { Fav.BOOK -> "Audiobook"; else -> kind.replaceFirstChar { it.uppercase() } }
 /** What a swipe on the record goes through. [on] and [starting] are favorites' ids. */
-data class Shelf(val discs: List<Disc> = emptyList(), val on: String? = null, val starting: String? = null)
+data class Shelf(val discs: List<Disc> = emptyList(), val on: String? = null, val starting: String? = null) {
+    /**
+     * What a swipe goes round, and where in it what's playing is. A null is the song itself: it always
+     * has a place. An album or book that's on is that place; a playlist or an artist is only where the
+     * music came from, so the song stands right after it, and it can be started again.
+     */
+    fun ring(): Pair<List<Disc?>, Int> {
+        val i = discs.indexOfFirst { it.fav.id == on }
+        return when {
+            i < 0 -> (listOf<Disc?>(null) + discs) to 0
+            starting == on || discs[i].fav.whole -> discs to i
+            else -> (discs.take(i + 1) + null + discs.drop(i + 1)) to i + 1
+        }
+    }
+}
+
+/** What is on, given that [on] was: an album or book that is a favorite is known by itself; a playlist or artist only by having been started. */
+fun onNow(list: List<Fav>, on: String?, p: Playing): String? {
+    val was = list.firstOrNull { it.id == on }
+    if (was != null && !was.whole && p.pkg == Sessions.PLEXAMP) return on
+    return if (p.pkg == Sessions.AUDIBLE) list.firstOrNull { it.kind == Fav.BOOK }?.id
+        else list.filter { it.kind == "album" && sameName(it.title, p.album) }.let { l -> l.firstOrNull { it.id == on } ?: l.firstOrNull { sameName(it.by, p.artist) } ?: l.singleOrNull() }?.id
+}
 
 /** [l] with the one at [from] moved to [to]. */
 fun <T> moved(l: List<T>, from: Int, to: Int): List<T> = if (from !in l.indices || to !in l.indices) l else l.toMutableList().apply { add(to, removeAt(from)) }
@@ -89,9 +111,12 @@ object Favorites {
     fun has(id: String) = list.any { it.id == id }
     fun of(i: PlexItem) = Fav(i.kind, i.title, i.by, i.key, Plex.server)
 
-    fun add(f: Fav, thumb: String? = null) {
+    /** [art] is shown until the server's own cover is here. [first] puts it before the others. */
+    fun add(f: Fav, thumb: String? = null, art: ImageBitmap? = null, first: Boolean = false) {
         if (has(f.id)) return
-        list = list + f; save()
+        if (art != null && f.kind != Fav.BOOK) covers[f.id] = art
+        list = if (first) listOf(f) + list else list + f
+        save()
         if (thumb != null) scope.launch {
             Plex.cover(thumb)?.let { covers[f.id] = it }
             runCatching { Plex.bytes(thumb) }.getOrNull()?.let { b -> withContext(Dispatchers.IO) { WatchFiles.writeCover(app, coverName(f), b) } }
@@ -105,7 +130,7 @@ object Favorites {
     private fun coverName(f: Fav) = "fav-" + f.id.replace(Regex("[^A-Za-z0-9]+"), "-")
 
     fun start(f: Fav) {
-        job?.cancel()
+        job?.cancel(); Resume.cancel()
         on = f.id; starting = f; trouble = null; save()
         job = scope.launch {
             val ok = try { if (f.kind == Fav.BOOK) Starter.book(app) else Starter.start(app, f) } finally { if (starting == f) starting = null }
@@ -113,19 +138,18 @@ object Favorites {
         }
     }
 
-    /** Music chosen in the app itself: no favorite is on then. */
+    /** What's on may have been chosen in the app itself. */
     fun heard(p: Playing?) {
-        val f = list.firstOrNull { it.id == on } ?: return
         if (starting != null || p == null) return
-        val still = when (f.kind) { Fav.BOOK -> p.pkg == Sessions.AUDIBLE; "album" -> p.pkg == Sessions.PLEXAMP && sameName(p.album, f.title); else -> p.pkg == Sessions.PLEXAMP }
-        if (!still) { on = null; save() }
+        val now = onNow(list, on, p)
+        if (now != on) { on = now; save() }
     }
 }
 
 /** Whether what [now] says is what was asked for. A playlist can't be told by a track, so there a new track is the sign. */
 fun isPlaying(f: Fav, now: Heard, before: Heard?): Boolean = now.playing && when (f.kind) {
     "album" -> sameName(now.album, f.title)
-    "artist" -> sameName(now.artist, f.title) || sameName(now.albumArtist, f.title)
+    "artist" -> amongNames(f.title, now.artist) || amongNames(f.title, now.albumArtist)
     else -> before == null || now.title != before.title || now.album != before.album
 }
 data class Heard(val title: String, val album: String, val artist: String, val albumArtist: String, val playing: Boolean)
@@ -208,17 +232,21 @@ object Starter {
         val tried = tried(c)[f.kind].orEmpty()
         val order = order(tried.entries.firstOrNull { it.value }?.key, tried.filterValues { !it }.keys)
         var woken: MediaController? = null; var asked = false
+        // Closed until now: it needs a while before it hears anything, and its silence says nothing about the way.
+        val cold = !Sessions.live(session(c))
         for (w in order.map { id -> ways.first { it.id == id } }) {
             if (!w.link) {
-                if (!asked) { woken = withTimeoutOrNull(7_000) { suspendCancellableCoroutine { k -> Resume.session(c, Sessions.PLEXAMP) { if (k.isActive) k.resume(it) } } }; asked = true }
+                if (!asked) { woken = Resume.session(c, Sessions.PLEXAMP); asked = true; if (cold) awake(c) }
+                woken = session(c) ?: woken
                 val can = woken?.playbackState?.actions ?: 0
                 if (woken == null || can and w.action == 0L) continue // It says itself that it can't.
             }
             else if (!Favorites.front) return false
             val before = heard(session(c))
             if (!w.go(c, woken, f)) { note(c, f.kind, w.id, false); continue }
-            val ok = came(c, f, before, if (w.link) 15_000 else 5_000)
-            note(c, f.kind, w.id, ok)
+            var ok = came(c, f, before, if (w.link) 15_000 else if (cold) 2_500 else 5_000)
+            if (cold && !w.link) repeat(2) { if (!ok && heard(session(c))?.playing != true) { w.go(c, session(c) ?: woken, f); ok = came(c, f, before, 2_500) } }
+            if (ok || !cold) note(c, f.kind, w.id, ok)
             if (ok) return true
             // A link has put Plexamp in front. Another would only pile on: the next press tries that one.
             if (w.link) return false
@@ -226,15 +254,14 @@ object Starter {
         return false
     }
 
+    /** Until a player that was just woken has its music back, or long enough for one that never says so. */
+    private suspend fun awake(c: Context) { repeat(24) { if (Sessions.live(session(c))) return; delay(250) } }
+
     private suspend fun came(c: Context, f: Fav, before: Heard?, ms: Long): Boolean {
         repeat((ms / 250).toInt()) { delay(250); heard(session(c))?.let { if (isPlaying(f, it, before)) return true } }
         return false
     }
 
     /** Audible goes on where it was. */
-    suspend fun book(c: Context): Boolean {
-        Resume.play(c, Sessions.AUDIBLE)
-        repeat(40) { delay(250); if (Sessions.now(c).any { it.packageName == Sessions.AUDIBLE && it.playbackState?.state in Sessions.PLAYING }) return true }
-        return false
-    }
+    suspend fun book(c: Context): Boolean = Resume.started(c, Sessions.AUDIBLE)
 }

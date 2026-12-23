@@ -64,7 +64,7 @@ internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
         val zone = if (m.playing == null) Modifier else Modifier.onGloballyPositioned { val b = it.boundsInRoot(); swipe.zone = Rect(b.left, b.top - near, b.right + near * 1.5f, b.bottom + near) }
         DisposableEffect(m.playing == null) { onDispose { swipe.zone = null } }
         BoxWithConstraints(zone.weight(1f).height(with(LocalDensity.current) { 92.sp.toDp() }).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
-            if (m.playing != null) MastheadPlayer(m.playing, m.shelf, maxWidth.value, maxHeight, act, swipe) else MastheadInfo(m)
+            if (m.playing != null) MastheadPlayer(m.playing, m.shelf, maxWidth.value, maxHeight, act, swipe, m.waking) else MastheadInfo(m)
         }
     }
 }

@@ -144,7 +144,7 @@ fun partOf(row: List<Block>, l: Lines, roomy: Boolean = false): Part = when (row
     else -> {
         val today = row.any { it.kind == "today" }; val weather = row.any { it.kind == "weather" }
         fun tall(events: Int, days: Int) = l.card + (if (today) l.eventsHead + events * l.event else 0f) +
-            (if (weather) l.daysHead + days * l.day else 0f) + (if (today && weather) l.rule else 0f)
+            (if (today && weather) l.rule + l.day else if (weather) l.daysHead + days * l.day else 0f)
         Part(if (roomy) tall(2, 2) else tall(1, 1), tall(4, 3), Float.MAX_VALUE)
     }
 }
@@ -190,14 +190,43 @@ fun fitRows(blocks: List<Block>, room: Float, l: Lines): Fit {
     return if (apart.over.size < together.over.size) apart else together
 }
 
-/** How many events and how many days of weather go in [room] dp of lines: three days, then every event, then more days. */
-fun splitDay(room: Float, l: Lines, events: Int, days: Int): Pair<Int, Int> {
-    val e = maxOf(events, 1)
-    if (days == 0) return (room / l.event).toInt().coerceIn(1, e) to 0
-    val first = ((room - minOf(e, 3) * l.event) / l.day).toInt().coerceIn(1, minOf(3, days))
-    val shown = ((room - first * l.day) / l.event).toInt().coerceIn(1, e)
-    return shown to ((room - shown * l.event) / l.day).toInt().coerceIn(first, days)
+/** How many of [events] go in [room] dp of lines; one line is always there, for "Nothing else today". */
+fun eventsIn(room: Float, l: Lines, events: Int): Int = (room / l.event).toInt().coerceIn(1, maxOf(events, 1))
+
+/** What a card keeps clear at each side. */
+const val CARD_PAD = 16f
+
+// ── The hours behind the weather line ────────────────────────────────────────
+
+private const val HOUR = 3_600_000L
+
+/**
+ * The hours a hold shows for [day]: the rest of today, up to midnight, and from six in the evening
+ * on to six in the morning, or there would be next to nothing. Another day runs from six to midnight.
+ */
+fun hoursOf(all: List<Hour>, day: String, now: Long, z: ZoneId): List<Hour> {
+    val d = LocalDate.parse(day)
+    fun at(d: LocalDate, h: Int) = d.atTime(h, 0).atZone(z).toInstant().toEpochMilli()
+    val t = java.time.Instant.ofEpochMilli(now).atZone(z)
+    val (from, to) = if (t.toLocalDate() != d) at(d, 6) to at(d.plusDays(1), 0)
+        else now - HOUR + 1 to at(d.plusDays(1), if (t.hour >= 18) 6 else 0)
+    return all.filter { it.at in from..to }
 }
+
+/** Whether something that starts at [from] is on in the hour that starts at [hour]. No end counts as an hour's half. */
+fun during(from: Long?, to: Long?, hour: Long): Boolean =
+    from != null && from < hour + HOUR && maxOf(to ?: 0L, from + HOUR / 2) > hour
+
+/** How high a curve whose control points stand halfway has come at [x], 0 to 1. */
+fun eased(x: Float): Float {
+    var lo = 0f; var hi = 1f
+    repeat(16) { val t = (lo + hi) / 2; if (1.5f * t * (1 - t) + t * t * t < x) lo = t else hi = t }
+    return ((lo + hi) / 2).let { it * it * (3 - 2 * it) }
+}
+
+/** "3 PM", for the hour under the finger, and "3p" for the scale. */
+fun hourName(ms: Long, z: ZoneId): String = java.time.Instant.ofEpochMilli(ms).atZone(z).hour.let { "${(it + 11) % 12 + 1} ${if (it < 12) "AM" else "PM"}" }
+fun shortHour(ms: Long, z: ZoneId): String = java.time.Instant.ofEpochMilli(ms).atZone(z).hour.let { "${(it + 11) % 12 + 1}${if (it < 12) "a" else "p"}" }
 
 fun appRows(count: Int, columns: Int) = if (count == 0) 1 else (count + columns - 1) / columns
 
