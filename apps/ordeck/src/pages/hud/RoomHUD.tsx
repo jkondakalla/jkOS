@@ -28,12 +28,12 @@ import '../../styles/hud.css';
    this foundation in later phases. */
 
 export default function RoomHUD() {
-  const { theme, effects, lazuros, user, saving, patchTheme, patchEffects } =
+  const { theme, effects, ai, user, saving, patchTheme, patchEffects } =
     useJkOSPreferences();
 
   // All widget slices in one context (single BeigeBoard fetch shared across them).
   const suite = useSuiteApps();          // the suite directory, hydrated once for the page
-  const ctx  = useHudContext(lazuros.enabled, suite);
+  const ctx  = useHudContext(ai.enabled, suite);
   const apps = useMemo(() => launchableApps(suite), [suite]);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -168,11 +168,11 @@ export default function RoomHUD() {
   }
 
   // Widgets registered but unplaced — the tray's tiles (asset shelf, Phase 2).
-  // AI-backed widgets honor the suite-wide LazurOS kill switch. Memoised so the
+  // AI-backed widgets honor the suite-wide AI kill switch. Memoised so the
   // tray (memo'd) skips the per-second clock re-render of this component.
   const shelf = useMemo(
-    () => shelvedWidgets(hud).filter(w => !usesAi(w) || lazuros.enabled),
-    [hud, lazuros.enabled],
+    () => shelvedWidgets(hud).filter(w => !usesAi(w) || ai.enabled),
+    [hud, ai.enabled],
   );
 
   const sysDot = ctx.systems.up === ctx.systems.total ? 'var(--color-ok)'

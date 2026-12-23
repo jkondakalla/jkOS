@@ -61,7 +61,7 @@ const initialRoot = (): ENode => ({
 interface Snap { root: ENode; sizing: SizingState }
 
 export default function WidgetWorkshop() {
-  const { user } = useJkOSPreferences();
+  const { user, ai } = useJkOSPreferences();
   const isAdmin = user?.role === 'admin';
 
   // The canvas renders against the real HUD context, so edits show real values.
@@ -406,7 +406,7 @@ export default function WidgetWorkshop() {
   return (
     <Shell tab={tab} setTab={setTab}>
       {tab === 'guide' ? <Guide />
-        : tab === 'json' ? <JsonTab def={def} onLoad={(d) => { loadDef(d); setTab('build'); setMsg(`Loaded "${d.id}" from its file.`); }} />
+        : tab === 'json' ? <JsonTab def={def} aiEnabled={ai.enabled} onLoad={(d) => { loadDef(d); setTab('build'); setMsg(`Loaded "${d.id}" from its file.`); }} />
         : tab === 'gallery' ? <Gallery draft={def} />
         : (
         <div className="wc-layout" style={isDesktop ? { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 340px', gap: 24, alignItems: 'start' } : undefined}>

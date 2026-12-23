@@ -1,144 +1,175 @@
 'use strict';
-// server.js — LazurOS State node. The always-on Weave-integrated front of the AI
-// gateway: it serves discovery docs, accepts capability calls, enqueues jobs, and
-// exposes the worker-facing /internal API. Heavy inference runs on a compute node
-// (the worker, Phase 2); this process only routes and queues.
+// LazurOS — the suite's AI. A small queue in front of a model that runs on another computer.
 //
-// Built from the repo ROOT context so the @jkos/* workspace resolves (see
-// ../Dockerfile, ../docker-compose.yml). CommonJS, matching the other node backends.
-
-const path = require('path');
+// This server runs no model and holds no key. It takes a question from a signed-in person,
+// sends it to OLLAMA_URL (normally the Raspberry Pi that wakes the PC) and keeps the answer
+// for them. It writes to no other app: a proposed task reaches a board only when the person
+// adds it, with their own session (BeigeBoard's importItems).
 const express = require('express');
+const path = require('path');
 const cookieParser = require('cookie-parser');
 const {
-  weaveCors, weaveAuth, weaveWriteGate, healthHandler,
-  serveCapabilities, serveDatasets, assertServiceClientProvisioned,
+  weaveAuth, weaveWriteGate, healthHandler, serveCapabilities, serveDatasets,
+  buildItemFilters, filterSpec, pageLimit, withIdempotency, idempotencyKeyOf, idempotencyKeyError,
+  callerDay, callerZone, zonedParts,
 } = require('@jkos/weave/server');
-const { CAPABILITIES_DOC, DATASETS_DOC, ACTIVITY, ROUTE_PREFIX } = require('./docs');
-const db = require('./db');
-const { loadDeploymentConfig } = require('./lib/loadDeployment');
-const { composeFromConfig } = require('./lib/composeProviders');
-const { makeHandler } = require('./routes/capability');
-const jobsRouter = require('./routes/jobs');
-const internalRouter = require('./routes/internal');
+const { resolveIssuer } = require('@jkos/auth-middleware');
+const { CAPABILITIES, DATASETS, ACTIVITY, LIMITS, MODELS, labelOf } = require('./docs');
+const { openDb } = require('./src/db');
+const { createOllama } = require('./src/ollama');
+const { createQueue } = require('./src/queue');
+const { readDatasets } = require('./src/widget');
 
-/* ── Deployment config → providers (the composability seam) ───────────────────
-   All hardware-specific facts (model tags, inference backends, WoL MACs, tiers) come
-   from the mounted deployment.json. Fail fast at boot on a malformed config. */
-const deploymentCfg = loadDeploymentConfig();
-const providers = composeFromConfig(deploymentCfg);
+const PORT = process.env.PORT || 3012;
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'lazuros.db');
+const MODEL_FOR = {
+  standard: process.env.LAZUROS_MODEL || 'qwen3.5:9b',
+  uncensored: process.env.LAZUROS_UNCENSORED_MODEL || '',
+};
+const UNCENSORED_ROLES = (process.env.LAZUROS_UNCENSORED_ROLES || 'admin').split(',').map((s) => s.trim()).filter(Boolean);
+
+const ollama = createOllama({
+  url: process.env.OLLAMA_URL,
+  timeoutMs: Number(process.env.LAZUROS_TIMEOUT_MS) || 6 * 60_000,   // a wake, a model load and a long answer
+});
+const db = openDb(DB_PATH);
+const queue = createQueue({ db, ollama, models: MODEL_FOR });
 
 const app = express();
-app.locals.providers = providers;       // available to route handlers (Phase 1)
-app.locals.deploymentCfg = deploymentCfg;
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(cookieParser());
 
-app.use(express.json({ limit: '10mb' }));
-app.use(cookieParser()); // weaveAuth reads the jkos_token cookie (browser SSO)
+/* Health is public and polled, so it never costs a request to the PC more than twice a
+   minute, and it never wakes it. Asleep is the normal state, not a fault. */
+let compute = { at: 0, state: null };   // `state` is the promise, so probes that arrive together share one
+function computeState() {
+  if (Date.now() - compute.at > 30_000) compute = { at: Date.now(), state: ollama.state() };
+  return compute.state;
+}
+const DEGRADED = { unconfigured: 'no AI computer set', unreachable: 'AI computer unreachable' };
+app.get('/health', healthHandler('lazuros', async () => {
+  const state = await computeState();
+  return { compute: state, ...(DEGRADED[state] ? { degraded: DEGRADED[state] } : {}) };
+}));
 
-/* Cross-origin: the shared weave header block over the env-derived allowlist. Under
-   the suite same-origin edge model (browser → jkos.net/api/lazuros), peer browser
-   calls don't hit this; it's here for completeness + dev. */
-const originResolver = () => [
-  process.env.PORTAL_URL,
-  process.env.AUTH_ORIGIN,
-  ...(process.env.ALLOWED_ORIGINS || '').split(','),
-].map((s) => (s || '').trim().replace(/\/$/, '')).filter(Boolean);
-app.use(weaveCors(originResolver));
+app.get('/api/capabilities', serveCapabilities(CAPABILITIES));
+app.get('/api/datasets', serveDatasets(DATASETS));
 
-/* ── Auth gate ─────────────────────────────────────────────────────────────────
-   Discovery docs + health are PUBLIC (no secrets — the portal/prober read them
-   unauthenticated). Everything else under /api/lazuros requires a valid jkos_token;
-   `appId` turns on audience enforcement (the token's aud must include 'lazuros',
-   which the jkAuth registry row grants admin/user roles). The /internal worker API is
-   gated separately by a shared bearer token, below. */
-const PUBLIC_PATHS = [
-  '/api/lazuros/health',
-  '/api/lazuros/capabilities',
-  '/api/lazuros/datasets',
-];
-const authMiddleware = weaveAuth({ appId: 'lazuros' });
-app.use((req, res, next) => {
-  if (!req.path.startsWith('/api/lazuros')) return next(); // /internal handled below
-  if (PUBLIC_PATHS.includes(req.path)) return next();
-  authMiddleware(req, res, next);
+/* Everything below needs a signed-in person. The body is read only after that. */
+app.use('/api', weaveAuth({
+  publicKey: (process.env.JKOS_AUTH_PUBLIC_KEY || '').trim(),
+  jwksUri: (process.env.JKOS_AUTH_JWKS_URI || '').trim(),
+  issuer: resolveIssuer(),
+}));
+app.use('/api', weaveWriteGate({ scope: 'lazuros:write' }));
+app.use('/api', express.json({ limit: '256kb' }));
+
+const refuse = (res, status, code, error) => res.status(status).json({ error, code });
+
+const ROLES = ['system', 'user', 'assistant', 'tool'];
+const isConversation = (v) => Array.isArray(v) && v.length > 0 && v.length <= 200 && v.every((m) => ROLES.includes(m?.role) && typeof m.content === 'string');
+
+/** The capability's own fields, checked: { input } or { error }. */
+function readInput(cap, body) {
+  const input = {};
+  for (const f of cap.body) {
+    if (f.name === 'idempotency_key') continue;
+    const v = body?.[f.name];
+    if (f.type === 'text') {
+      if (typeof v !== 'string' || !v.trim()) return { error: `${f.name} is required` };
+      if (v.length > f.max) return { error: `${f.name} is ${v.length} characters; the limit is ${f.max}` };
+      input[f.name] = v.trim();
+    } else if (f.name === 'model') {
+      const model = v ?? 'standard';
+      if (!MODELS.includes(model)) return { error: `model must be one of: ${MODELS.join(', ')}` };
+      input.model = model;
+    } else if (f.name === 'messages') {
+      if (!isConversation(v)) return { error: 'messages must be a list of { role, content }' };
+      if (JSON.stringify(v).length > LIMITS.converse) return { error: `the conversation is over the limit of ${LIMITS.converse} characters` };
+      input.messages = v;
+    } else if (f.name === 'tools') {
+      if (!Array.isArray(v) || v.length > 16 || !v.every((t) => t?.type === 'function' && typeof t.function?.name === 'string')) return { error: 'tools must list at most 16 function schemas' };
+      input.tools = v;
+    } else if (f.name === 'datasets') {
+      const datasets = readDatasets(v);
+      if (!datasets) return { error: 'datasets must list the declared data a widget may show: [{ app, dataset, label, fields: [{ name, type }] }]' };
+      input.datasets = datasets;
+    }
+  }
+  return { input };
+}
+
+function ask(cap) {
+  return (req, res) => {
+    if (!ollama.configured) return refuse(res, 503, 'NOT_CONFIGURED', 'No AI computer is set up yet.');
+    const { input, error } = readInput(cap, req.body);
+    if (error) return refuse(res, 400, 'INVALID_INPUT', error);
+    if (input.model === 'uncensored') {
+      if (!UNCENSORED_ROLES.includes(req.user.role)) return refuse(res, 403, 'FORBIDDEN', 'Your account cannot use the uncensored model.');
+      if (!MODEL_FOR.uncensored) return refuse(res, 503, 'NOT_CONFIGURED', 'No uncensored model is set up.');
+    }
+    const keyError = idempotencyKeyError(req.body);
+    if (keyError) return refuse(res, 400, 'INVALID_INPUT', keyError);
+
+    const zone = callerZone(req);
+    const when = { day: callerDay(req), time: `${zonedParts(new Date(), zone).time}${zone ? '' : ' UTC'}` };
+    const userId = req.user.sub;
+    const FULL = Symbol('full');
+    let out;
+    try {
+      out = withIdempotency(db, {
+        scope: `lazuros.${cap.id}`, userId, key: idempotencyKeyOf(req.body),
+        write() {
+          if (queue.room(userId) <= 0) throw FULL;   // thrown, so a refusal is not remembered under the key
+          return { status: 202, body: { job_id: queue.add(userId, cap.id, { input, when }) } };
+        },
+      });
+    } catch (e) {
+      if (e === FULL) return refuse(res, 429, 'TOO_MANY_JOBS', `You already have ${queue.MAX_OPEN} questions waiting. Try again when some are done.`);
+      throw e;
+    }
+    if (out.replayed) res.set('Idempotent-Replay', 'true');
+    res.status(out.status).json(out.body);
+    queue.drain();
+  };
+}
+
+const door = Object.fromEntries(CAPABILITIES.capabilities.map((c) => [c.id, c]));
+app.post('/api/query', ask(door.query));
+app.post('/api/parse-task', ask(door['parse-task']));
+app.post('/api/breakdown-goal', ask(door['breakdown-goal']));
+app.post('/api/parse-document', ask(door['parse-document']));
+app.post('/api/widget-generate', ask(door['widget-generate']));
+app.post('/api/converse', ask(door.converse));
+
+/* Your own jobs, newest first. Someone else's id answers as one that does not exist. */
+const JOB_FILTERS = filterSpec(DATASETS.datasets[0].filters);
+app.get('/api/jobs', (req, res) => {
+  const { where, params } = buildItemFilters(req.query, JOB_FILTERS, { base: ['user_id = ?'], baseParams: [String(req.user.sub)] });
+  const rows = db.prepare(`SELECT id, capability, status, result, model, error, created_at, updated_at FROM jobs WHERE ${where}
+                           ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(...params, pageLimit(req.query.limit));
+  res.json(rows.map((r) => ({ ...r, label: labelOf(r.capability), result: r.result ? JSON.parse(r.result) : null })));
 });
 
-/* ── Health + Weave discovery (public) ─────────────────────────────────────────
-   Health carries the one thing that is true of LazurOS and no other app: the State node
-   can be perfectly healthy while the machine that does the actual thinking is ASLEEP.
-   That's the design (a wol backend is off until a job wakes it), so it is reported, not
-   hidden — `compute_online:false` is the ORDECK systems panel's "gpu asleep" warn, and
-   the console's amber row. Probes are bounded (500ms each, in parallel) and cached for
-   a few seconds so a polling HUD can't stampede a sleeping node. */
-const COMPUTE_TTL_MS = 5000;
-let computeCache = { at: 0, value: null };
-async function computeStatus() {
-  if (computeCache.value && Date.now() - computeCache.at < COMPUTE_TTL_MS) return computeCache.value;
-  const entries = Object.entries(providers.computeBackends);
-  const probed = await Promise.all(entries.map(async ([id, b]) => [id, await b.probe().catch(() => false)]));
-  const backends = Object.fromEntries(probed);
-  const value = { compute_online: probed.some(([, online]) => online), backends };
-  computeCache = { at: Date.now(), value };
-  return value;
-}
-app.get('/api/lazuros/health', healthHandler('lazuros', computeStatus));
-app.get('/api/lazuros/capabilities', serveCapabilities(CAPABILITIES_DOC));
-app.get('/api/lazuros/datasets', serveDatasets(DATASETS_DOC));
-/* D6 / XC-2: GET /api/lazuros/activity — what the user asked the AI to do, in the
-   ONE declared suite shape. `basePath` is spelled out because LazurOS is the
-   host-network gateway whose edge paths are bespoke (see @jkos/suite-manifest);
-   every other app takes the '/api' default. */
-ACTIVITY.mount(app, db, { basePath: '/api/lazuros' });
+app.delete('/api/jobs/:id', (req, res) => {
+  const { changes } = db.prepare('DELETE FROM jobs WHERE id = ? AND user_id = ?').run(req.params.id, String(req.user.sub));
+  if (!changes) return refuse(res, 404, 'NOT_FOUND', 'No such job');
+  res.json({ ok: true });
+});
 
-/* ── Test console (authed) ──────────────────────────────────────────────────────
-   A static page for DRIVING the gateway by hand: pick a capability, submit it, watch
-   the job walk PENDING → (PENDING_WAKEUP) → IN_PROGRESS → DONE|FAILED. It is the only
-   first-party UI LazurOS has, it ships with the node (no build step, no bundle), and
-   it talks to this server through the SAME public HTTP contract any peer uses — so
-   what it proves, it proves for real.
+ACTIVITY.mount(app, db);
 
-   Not in PUBLIC_PATHS: it sits behind the weaveAuth gate above, like every other
-   non-discovery route. The edge exposes it at https://staging.jkos.net/LazurOS, where
-   nginx additionally admin-gates it (see infra/nginx/gen-nginx-weave.mjs). */
-app.use('/api/lazuros/console', express.static(path.join(__dirname, 'console')));
+app.use((_req, res) => refuse(res, 404, 'NOT_FOUND', 'Not found'));
+app.use((err, _req, res, _next) => {
+  if (err.type === 'entity.too.large') return refuse(res, 413, 'TOO_LARGE', 'That is too much text for one question.');
+  if (err.type === 'entity.parse.failed') return refuse(res, 400, 'INVALID_INPUT', 'The body is not JSON.');
+  console.error('[lazuros]', err);
+  refuse(res, 500, 'INTERNAL', 'Something went wrong in LazurOS.');
+});
 
-/* ── Jobs dataset (authed read) — owner-scoped SQLite-backed list (the read contract). */
-app.use('/api/lazuros/jobs', jobsRouter);
-
-/* ── Capability routes — DERIVED from the doc (data, not branches) ───────────────
-   Adding a sixth capability to docs.js auto-gets a route; the only per-capability
-   logic is the `targetTier`/`scopes` it already declares. makeHandler creates the job
-   and probe/wakes the resolved tier's ComputeBackend. Full paths keep these under the
-   weaveAuth prefix gate above; weaveWriteGate enforces the write scope. The declared
-   path is relative to apiBase (docs.js ROUTE_PREFIX says why the prefix goes back on).
-   ⚠️ The gate is derived from the declaration, so a capability that declares no scope
-   must not boot: weaveWriteGate({ scope: undefined }) checks no scope and says nothing
-   (worker-e2e Part F holds the routes to it). */
-for (const cap of CAPABILITIES_DOC.capabilities) {
-  const [scope, ...more] = cap.scopes || [];
-  if (!scope || more.length) {
-    throw new Error(`lazuros: capability '${cap.id}' must declare exactly one scope, got ${JSON.stringify(cap.scopes)}`);
-  }
-  app.post(ROUTE_PREFIX + cap.path, weaveWriteGate({ scope }), makeHandler(cap));
-}
-
-/* ── Internal worker API — bearer-token gated, no jkAuth ─────────────────────────
-   The compute-node worker (Phase 2) polls/claims/posts results here. */
-const requireInternalToken = (req, res, next) => {
-  const tok = req.headers.authorization?.replace('Bearer ', '');
-  if (!tok || tok !== process.env.LAZUROS_INTERNAL_TOKEN) {
-    return res.status(401).json({ error: 'UNAUTHORIZED' });
-  }
-  next();
-};
-app.use('/internal', requireInternalToken, internalRouter);
-
-// WV-1 / D11: LazurOS writes results back into peer apps AS the requesting user,
-// which needs a provisioned service client. Asserted HERE, at boot, because the
-// alternative is discovering it at the first delegated write — in production,
-// presenting as a job that failed for an unrelated-looking reason. Warns in dev
-// so a checkout without secrets still boots.
-assertServiceClientProvisioned('LazurOS');
-
-const PORT = process.env.PORT || 8080;
-app.listen(PORT, () => console.log(`[lazuros] listening on ${PORT}, deployment="${deploymentCfg.name || 'unnamed'}"`));
+queue.recover();
+app.listen(PORT, () => {
+  console.log(`LazurOS on :${PORT}, asking ${process.env.OLLAMA_URL || 'nobody (OLLAMA_URL is not set)'}`);
+  queue.drain();
+});

@@ -2,7 +2,7 @@
  * weave/connector.ts — the CONNECTOR primitive (Layer D / F2 + G2).
  *
  * The second new brick: wrap an EXTERNAL API or device as a first-class suite peer.
- * Today every integration (Google / Outlook / iCloud / LazurOS) is bespoke backend
+ * Today every integration (Google / Outlook / iCloud) is bespoke backend
  * code, and a non-technical user can connect nothing. A ConnectorDef declares — as
  * pure data — an upstream base URL, how to authenticate to it, and a mapping from its
  * endpoints to the SAME capability/dataset contract a native app serves. Then

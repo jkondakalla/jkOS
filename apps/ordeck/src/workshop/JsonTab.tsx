@@ -17,6 +17,8 @@ import { HUD_ACTIONS, HUD_SLICES } from '../hud/slices';
 import { WIDGETS } from '../hud/catalog';
 import type { WidgetDef } from '../hud/types';
 import { TextArea } from '@jkos/ui';
+import { widgetIn } from '@jkos/widgets/brief';
+import { DescribeCard } from './DescribeCard';
 
 type Docs = Record<string, { capabilities: CapabilityDoc | null; datasets: DatasetDoc | null }>;
 
@@ -27,7 +29,7 @@ function suiteHosts(): string[] {
   return [...out];
 }
 
-export function JsonTab({ def, onLoad }: { def: WidgetDef; onLoad: (d: WidgetDef) => void }) {
+export function JsonTab({ def, onLoad, aiEnabled }: { def: WidgetDef; onLoad: (d: WidgetDef) => void; aiEnabled: boolean }) {
   const [text, setText] = useState(() => JSON.stringify(def, null, 2));
   const [docs, setDocs] = useState<Docs>({});
   useEffect(() => { setText(JSON.stringify(def, null, 2)); }, [def]);
@@ -56,10 +58,12 @@ export function JsonTab({ def, onLoad }: { def: WidgetDef; onLoad: (d: WidgetDef
     [structural, parsed.def, docs],
   );
 
+  const copyProblems = () => { navigator.clipboard?.writeText(`The card was refused. Fix these and answer with the whole JSON again:\n${problems.map((p) => `- ${p.path || '/'}: ${p.message}${p.fix ? ` (${p.fix})` : ''}`).join('\n')}`).catch(() => { /* the list is selectable */ }); };
   const copy = () => { navigator.clipboard?.writeText(text).catch(() => { /* the textarea is selectable */ }); };
 
   return (
     <div className="wj">
+      <DescribeCard aiEnabled={aiEnabled} onDraft={setText} />
       <div className="wj-bar">
         <span className="hud-eyebrow">WIDGET FILE</span>
         <span className="wj-hint">apps/&lt;app&gt;/widgets/{parsed.def?.id || '<id>'}.json</span>
@@ -71,7 +75,7 @@ export function JsonTab({ def, onLoad }: { def: WidgetDef; onLoad: (d: WidgetDef
         </span>
       </div>
       <div className="wj-body">
-        <TextArea id="widget-json" className="wj-text" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+        <TextArea id="widget-json" className="wj-text" spellCheck={false} value={text} onChange={(e) => setText(widgetIn(e.target.value))} />
         <div className="wj-problems" aria-live="polite">
           {parsed.error ? <p className="wj-bad">Not JSON — {parsed.error}</p>
             : problems.length === 0 ? <p className="wj-ok">Both tiers pass: the structure jkAuth checks at publish, and every binding against what its apps declare.</p>
@@ -86,6 +90,7 @@ export function JsonTab({ def, onLoad }: { def: WidgetDef; onLoad: (d: WidgetDef
                 ))}
               </ol>
             )}
+          {problems.length > 0 && <button type="button" className="wj-btn" onClick={copyProblems}>Copy these for Claude</button>}
         </div>
       </div>
     </div>

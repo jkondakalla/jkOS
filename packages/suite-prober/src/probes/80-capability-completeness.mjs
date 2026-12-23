@@ -34,7 +34,7 @@ import { REPO_ROOT } from '../topology.mjs';
 /** Normalize a capability's declared I/O across the two doc dialects in the suite:
  *  the Layer-A canonical shape (`body`/`returns` as arrays of {name,type} fields —
  *  BeigeBoard) and the map dialect (`fields` array with `id` keys + `returns` as a
- *  name→type object — LazurOS). Both are typed; only the spelling differs. */
+ *  name→type object). Both are typed; only the spelling differs. */
 function normalizeFields(v) {
   /* ⚠️ `schema` is carried through. This projection dropped every key but name+type,
      so the json check below could never have SEEN a schema pointer no matter how

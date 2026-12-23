@@ -6,8 +6,8 @@
 // `details` is the opt-in seam for an app that has MORE to say than up/down. The
 // uniform keys are always present and always first, so the shared reader keeps
 // working; an app that adds keys is adding to the payload, never reshaping it.
-// LazurOS uses it to report `compute_online` (its GPU node may be asleep — a warn,
-// not a fault), which the ORDECK systems panel already reads.
+// An app reports up-but-degraded with `degraded` (a string reason, or true) — a
+// warn, not a fault — which the ORDECK systems panel reads.
 
 /**
  * @param {string} service the app id reported in the payload.

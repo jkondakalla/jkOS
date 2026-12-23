@@ -58,8 +58,8 @@ export function checkDocShape(doc, listKey) {
     }
     /* A declared path is RELATIVE to the app's apiBase (capability.ts / dataset.ts):
        every consumer builds `${apiBase}${path}` (runCommand, weaveClient, the widget
-       factory). A path that repeats the edge prefix — LazurOS declared
-       '/api/lazuros/query' — doubles it to '/api/lazuros/api/lazuros/query' and 404s
+       factory). A path that repeats the edge prefix — '/api/app/query' — doubles it to
+       '/api/app/api/app/query' and 404s
        at the edge while passing every local test, which hit the route directly. Every
        apiBase in the suite sits under '/api/', so that prefix is the tell. */
     /* A dataset's cardinality is one of two words (datasetShape.js). Anything else
@@ -70,8 +70,8 @@ export function checkDocShape(doc, listKey) {
     if (listKey === 'datasets' && entry.shape !== undefined && entry.shape !== 'jobs') {
       return `datasets entry '${entry.id}' shape must be 'jobs' (the one common shape there is)`
     }
-    /* Scopes have one spelling: `scopes`, an array (capability.ts / dataset.ts). LazurOS
-       declared `scope: 'lazuros:write'`, which jkAuth's grant read, the prober did not, and
+    /* Scopes have one spelling: `scopes`, an array (capability.ts / dataset.ts). An app
+       once declared `scope: '<app>:write'`, which jkAuth's grant read, the prober did not, and
        its own routes read by the singular name — so renaming it on one side alone switched
        the write gate's scope check off with no error. One spelling, refused otherwise. */
     if ('scope' in entry) {

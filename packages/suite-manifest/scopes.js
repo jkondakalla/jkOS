@@ -30,7 +30,7 @@ const SUITE_SCOPES = Object.freeze(['suite:admin'])
  * What jkAuth may GRANT for one app, derived from what its capability doc declares.
  *
  * ⚠️ Before this, jkAuth minted `<app>:read|write|create|update|delete|admin` for EVERY
- * registry app it could reach — `ordeck:delete`, `auth:admin`, `lazuros:admin` — scopes
+ * registry app it could reach — `ordeck:delete`, `auth:admin`, `beigeboard:admin` — scopes
  * no capability declares and no route checks. A grant nothing declares is not harmless:
  * it is authority waiting for the first route that trusts the name. Now:
  *   · `<id>:read` always — reads are role-gated by the registry, not declared per door;

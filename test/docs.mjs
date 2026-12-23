@@ -161,14 +161,8 @@ ok(`README.md's trap count matches TRAPS.md's ${trapCount} entries`,
 const PLANNED = new Set(['music/mesh.py', 'music/meshes.db', 'music/meshd.py']);
 // Paths a doc cites precisely BECAUSE they do not exist (a recorded defect).
 // Paths a doc cites precisely BECAUSE they are absent, or that the OPERATOR
-// creates rather than the repo. `apps/lazuros/deployment.json` is the second
-// kind and LAZUROS_STARTUP.md's whole point about it is that Docker silently
-// makes a DIRECTORY when it is missing — the citation is the warning.
-const CITED_AS_ABSENT = new Set([
-  'apps/lazuros/backend/src',                  // check:today named a root that never existed
-  'apps/lazuros/docker-compose.staging.yml',   // the doc says, correctly, that there is none
-  'apps/lazuros/deployment.json',              // operator-created, gitignored; see LAZUROS_STARTUP.md
-]);
+// creates rather than the repo.
+const CITED_AS_ABSENT = new Set([]);
 // ⚠️ Alternation order is load-bearing: `js` before `json` truncates every
 // `package.json` to a `package.js` that does not exist, and `ts` before `tsx`
 // does the same to every component. Longest extension first. My first pass had

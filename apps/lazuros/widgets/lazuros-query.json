@@ -20,13 +20,47 @@
       "eyebrow": "ASK",
       "source": "LAZUROS"
     },
+    "state": {
+      "model": {
+        "type": "string",
+        "default": "standard"
+      }
+    },
     "body": {
-      "t": "ask",
-      "cmd": {
-        "app": "lazuros",
-        "capability": "query"
-      },
-      "placeholder": "Ask LazurOS…"
+      "t": "stack",
+      "gap": 10,
+      "children": [
+        {
+          "t": "ask",
+          "cmd": {
+            "app": "lazuros",
+            "capability": "query",
+            "body": {
+              "model": {
+                "src": "$state",
+                "path": "model"
+              }
+            }
+          },
+          "placeholder": "Ask anything…"
+        },
+        {
+          "t": "select",
+          "state": "model",
+          "options": {
+            "lit": [
+              {
+                "value": "standard",
+                "label": "Standard model"
+              },
+              {
+                "value": "uncensored",
+                "label": "Unfiltered model"
+              }
+            ]
+          }
+        }
+      ]
     }
   }
 }

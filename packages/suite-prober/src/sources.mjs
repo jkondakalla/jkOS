@@ -59,15 +59,15 @@ export const BACKEND_DOCS = [
     exported: true,
   },
   {
-    app: 'lazuros',
-    module: 'apps/lazuros/backend/docs.js',         // CAPABILITIES_DOC/DATASETS_DOC as importable data
-    docsFile: 'apps/lazuros/backend/server.js',     // served from here (serveCapabilities/serveDatasets)
-    exported: true,
-  },
-  {
     app: 'kouros',
     module: 'apps/kouros/backend/discovery.js',     // CAPABILITIES/DATASETS as importable data (derived from one defineCollection)
     docsFile: 'apps/kouros/backend/server.js',      // served from here (serveCapabilities/serveDatasets)
+    exported: true,
+  },
+  {
+    app: 'lazuros',
+    module: 'apps/lazuros/backend/docs.js',
+    docsFile: 'apps/lazuros/backend/server.js',
     exported: true,
   },
 ];

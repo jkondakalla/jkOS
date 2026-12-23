@@ -3,7 +3,7 @@
 // An async capability declares `returns: [{ name: 'job_id' }]` (the handle the call
 // answers with) and `resolves` (what the work eventually produces). That said WHAT the
 // result is and nothing about WHERE to read it: a caller holding a job_id had to know,
-// from LazurOS's source, that GET /jobs?job_id=… answers a row whose `result` holds it.
+// from the app's source, that GET /jobs?job_id=… answers a row whose `result` holds it.
 // A widget's form, a trigger and an AI composer each need the same three facts — how
 // to look the job up, when it is finished, and where its result is — so they are
 // declared once, here, as a SHAPE an app's dataset answers in. Not a shared table: the

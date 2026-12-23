@@ -13,7 +13,7 @@
  *   { kind: 'fetch', url, poll? }
  *       an EXTERNAL public JSON endpoint, fetched with no credentials. A relative URL, or
  *       one on this origin or any suite app's, is REFUSED and never requested: a widget
- *       reads only what an app declares. (The old same-origin fetch was how LazurOS's
+ *       reads only what an app declares. (The old same-origin fetch was how a
  *       jobs widget read an undeclared shape, with the user's cookie, at any path.)
  *
  * Every source reports a STATE beside its data (readDataset's, plus `loading` before the

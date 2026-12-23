@@ -40,7 +40,7 @@ const { serveSpa } = require('./spa')
 const { createTriggerEngine, resolveBindings, validateTriggerTypes, triggerWebhook, serverDispatch } = require('./trigger')
 /* ⚠️ The RECEIVER, exported because `defineCollection` is not the only write door.
    Until this line it was reachable only from inside collection.js, so a hand-rolled
-   POST — BeigeBoard's createItem and importItems, LazurOS's job doors — had no way to
+   POST — BeigeBoard's createItem and importItems — had no way to
    honour the key the trigger engine sends except by re-implementing the store. The
    same shape as `wireNow` above: a shared module you cannot reach is one people
    route around. */

@@ -36,7 +36,8 @@ structurally cannot see:
 
 This catches the whole "deployed but dead / nginx block inert / registry drifted / gate
 bypassed" class. Add `--token <jwt>` (or `PROBE_TOKEN`) to validate the authed directory
-and any gated docs. A `--live` run exits non-zero on drift, so it can gate a post-deploy
+and any gated docs. Without one, a path that redirects to sign-in is reported as gated
+(`info`); with one, the same redirect means the token was refused, and is drift. A `--live` run exits non-zero on drift, so it can gate a post-deploy
 smoke.
 
 ## Write mode — `roundtrip.mjs` (the writing sixth app, TEST-3)

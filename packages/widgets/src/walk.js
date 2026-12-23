@@ -139,10 +139,11 @@ export function drawableIn(def, host, widgets) {
 
 /**
  * Every app a widget reaches: the app of each `dataset` source, and of every command
- * in its tree — a form's, a button's, an event's `run` — wherever one sits, and (given
+ * in its tree — a form's, a button's, an event's `run` — wherever one sits, every app a
+ * molecule says its own code calls, and (given
  * `widgets`, every widget by id) everything each part it `use`s reaches. What "is
  * this an AI widget" is DERIVED from: a def used to carry a hand-set `ai` flag, which nothing checked
- * against what it bound, and a widget binding LazurOS with `ai` unset ignored the
+ * against what it bound, and a widget binding an AI app with `ai` unset ignored the
  * suite's AI kill switch.
  *
  * @param {unknown} def a widget def (or a spec)
@@ -153,7 +154,7 @@ export function appsOf(def, widgets, seen = new Set()) {
   const acc = new Set()
   const spec = isObj(def) && isObj(def.spec) ? def.spec : def
   if (!isObj(spec)) return acc
-  // A part reaches what it reaches: a LazurOS part inside a card makes the card AI-backed.
+  // A part reaches what it reaches: an AI app's part inside a card makes the card AI-backed.
   if (widgets) {
     for (const id of partsOf(spec)) {
       if (seen.has(id) || !widgets[id]) continue
@@ -167,6 +168,7 @@ export function appsOf(def, widgets, seen = new Set()) {
   const add = (cmd) => { if (isObj(cmd) && typeof cmd.app === 'string' && cmd.app) acc.add(cmd.app) }
   for (const b of bodiesOf(spec)) walkNodes(b, (n) => {
     add(n.cmd)
+    for (const app of NODES[n.t]?.apps ?? []) acc.add(app)
     for (const { action } of actionsOf(n)) add(action.run)
   })
   return acc

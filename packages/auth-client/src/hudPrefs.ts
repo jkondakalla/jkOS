@@ -13,7 +13,7 @@ import type { UserPreferences } from './types';
  *
  * `hud`, `hudPins` and `hudFocus` sat at the TOP LEVEL of the shared preferences
  * blob, where an app-owned key does not belong — the convention (see types.ts) is
- * app-owned settings under a key equal to the app id, which `lazuros` already did.
+ * app-owned settings under a key equal to the app id.
  *
  * ⚠️ THEY ARE LIVE USER DATA, so this is a read-fallback plus a lazy re-write, NOT a
  * rename. A rename is silent data loss for every user who does not happen to save

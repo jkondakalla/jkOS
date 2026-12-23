@@ -6,7 +6,7 @@
  * (shared/jobs.js): look the job up by `job_id`, and it ends DONE (its `result` holds
  * the resolved fields) or FAILED (its `error` says why). So following ANY app's async
  * command is the same few lines, and they are these — a widget's form, another app's
- * frontend, an agent's harness. No per-app code, and no reading LazurOS's source to
+ * frontend, an agent's harness. No per-app code, and no reading an app's source to
  * learn where a result lands.
  *
  * Re-reads when the jobs dataset's bus keys fire, and on a backing-off interval (the
@@ -25,7 +25,7 @@ export interface JobOutcome {
   /** done / failed are the job's own ends; lost = no longer followed (timeout, no
    *  jobs dataset, the job vanished); pending only in an onUpdate while it runs. */
   phase: 'pending' | 'done' | 'failed' | 'lost';
-  /** The app's own status word (LazurOS: PENDING, PENDING_WAKEUP, IN_PROGRESS…). */
+  /** The app's own status word (e.g. PENDING, IN_PROGRESS…). */
   status?: string;
   /** Once done: exactly the fields the capability's `resolves` declares. */
   result?: unknown;

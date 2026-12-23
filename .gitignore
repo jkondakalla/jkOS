@@ -33,11 +33,6 @@ jkos_public.pem
 *.sqlite
 *.sqlite3
 
-# ── Per-deployment config ─────────────────────────────────────────────────────
-# LazurOS's filled-in deployment config (real WoL MAC / node IPs), copied from the committed
-# deployment.example.json / deployment.jag.json and bind-mounted at runtime.
-apps/lazuros/deployment.json
-
 # ── Personal / generated artefacts ────────────────────────────────────────────
 # The hero-shot pack: 2x screenshots of the running suite against Jag's OWN data —
 # his library, his calendar, his email on screen. Regenerable, ~30 MB of PNGs, and

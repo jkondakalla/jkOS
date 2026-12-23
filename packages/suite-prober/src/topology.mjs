@@ -100,7 +100,7 @@ function loadBackendDocs() {
     if (row.module && row.exported) {
       // The C3 payoff: require the REAL declarations instead of scraping. Pure-data
       // module (zero side effects) so this is safe in a checkout with no deployment.
-      // Apps name the exports CAPABILITIES/DATASETS (BB) or *_DOC (lazuros) — accept both.
+      // Apps name the exports CAPABILITIES/DATASETS (BB) or *_DOC — accept both.
       const mod = require(join(REPO_ROOT, row.module));
       const capDoc = mod.CAPABILITIES ?? mod.CAPABILITIES_DOC;
       const dsDoc = mod.DATASETS ?? mod.DATASETS_DOC;
@@ -121,7 +121,7 @@ function loadBackendDocs() {
         ])],
         capabilities: caps,
         datasets: dsets,
-        // The prefix the app's own route table carries (LazurOS's ROUTE_PREFIX), or
+        // The prefix the app's own route table carries (its ROUTE_PREFIX), or
         // null for the bare-path apps. Declared paths are relative either way.
         routePrefix: mod.ROUTE_PREFIX ?? null,
       };

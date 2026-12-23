@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProfile, patchProfile, setCallerZone } from './client';
 import { applyTheme, normaliseTheme } from './theme';
-import { DEFAULT_THEME, DEFAULT_EFFECTS, DEFAULT_LAZUROS } from './defaults';
-import type { JkOSTheme, EffectsPreferences, LazurPreferences, JkosUser } from './types';
+import { DEFAULT_THEME, DEFAULT_EFFECTS, DEFAULT_AI } from './defaults';
+import type { JkOSTheme, EffectsPreferences, AiPreferences, JkosUser } from './types';
 
 export interface ApplyContext {
   theme:   JkOSTheme;
@@ -28,10 +28,10 @@ export function useJkOSPreferences(opts: UseJkOSPreferencesOptions = {}) {
   const { onApply } = opts;
   const [theme,   setTheme]   = useState<JkOSTheme>(DEFAULT_THEME);
   const [effects, setEffects] = useState<EffectsPreferences>(DEFAULT_EFFECTS);
-  const [lazuros, setLazuros] = useState<LazurPreferences>(DEFAULT_LAZUROS);
+  const [ai,      setAi]      = useState<AiPreferences>(DEFAULT_AI);
   const [user,    setUser]    = useState<JkosUser | null>(null);
   // The user's chosen IANA zone, or null when they ride the browser's. Read-only
-  // here on purpose: like `lazuros`, the switch lives in ONE place (the jkAuth
+  // here on purpose: like `ai`, the switch lives in ONE place (the jkAuth
   // portal), so apps observe it and none of them owns it.
   const [timezone, setTimezone] = useState<string | null>(null);
   const [saving,  setSaving]  = useState(false);
@@ -64,8 +64,8 @@ export function useJkOSPreferences(opts: UseJkOSPreferencesOptions = {}) {
       setTheme(t);
       apply(t, eff);
     }
-    if (data.preferences.lazuros) {
-      setLazuros(prev => ({ ...prev, ...data.preferences.lazuros }));
+    if (data.preferences.ai) {
+      setAi(prev => ({ ...prev, ...data.preferences.ai }));
     }
     // D5/XC-4: the zone every request is stamped with. Applied on hydrate rather
     // than returned-and-forgotten, because the consumer is authFetch (a plain
@@ -140,8 +140,8 @@ export function useJkOSPreferences(opts: UseJkOSPreferencesOptions = {}) {
     patch({ effects: next });
   }, [theme, effects, onApply, patch]);
 
-  // No patchLazuros: the AI kill switch is set in ONE place (the jkAuth portal, which
-  // PATCHes /auth/profile directly). Apps read `lazuros.enabled` to hide AI surfaces;
+  // No patchAi: the AI kill switch is set in ONE place (the jkAuth portal, which
+  // PATCHes /auth/profile directly). Apps read `ai.enabled` to hide AI surfaces;
   // none of them owns the switch, so none of them writes it.
-  return { theme, effects, lazuros, timezone, user, saving, patchTheme, patchEffects };
+  return { theme, effects, ai, timezone, user, saving, patchTheme, patchEffects };
 }

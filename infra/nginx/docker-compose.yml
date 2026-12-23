@@ -40,8 +40,8 @@ services:
     networks:
       - jkos-internal
       - nginx-staging-proxy
-    # LazurOS runs on the host network (WoL needs raw LAN broadcast) — give
-    # nginx a route to it for the /api/lazuros/ location on jkos.net.
+    # A route to services on the host network (none today), kept so `nginx -t`
+    # and app templates that use host.docker.internal resolve.
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

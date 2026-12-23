@@ -358,7 +358,7 @@ try {
         JKOS_AUTH_PRIVATE_KEY: privateKey, JKOS_AUTH_PUBLIC_KEY: publicKey,
         COOKIE_DOMAIN: 'localhost', NODE_ENV: 'test',
         // A secret with a ':' in it — the entry cuts, and the tail parses as scopes.
-        JKOS_SERVICE_CLIENTS: 'lazuros:sec:ret:beigeboard:write',
+        JKOS_SERVICE_CLIENTS: 'myworker:sec:ret:beigeboard:write',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -377,6 +377,9 @@ try {
   // views.js renders user-controlled values (name, email) into markup, and the
   // nonce CSP is defence in depth, not a substitute for escaping.
   {
+    // util.js loads db.js, which opens and migrates whatever DB_PATH names: without this, the
+    // developer's own ./jkos-auth.db.
+    process.env.DB_PATH = join(tmp, 'util.db');
     const { escHtml, jsonForScript } = await import('../src/util.js').then(m => m.default ?? m);
     ok('escHtml neutralises tags, quotes and ampersands',
       escHtml(`<img src=x onerror='p'>&"`) === '&lt;img src=x onerror=&#39;p&#39;&gt;&amp;&quot;',
@@ -502,8 +505,8 @@ try {
     ok('…and every audience and scope names a DECLARED app — nothing for a retired one',
       adminScope.length > 0 && adminScope.every((s) => declared.has(s.split(':')[0]) || s.startsWith('suite:'))
         && (adminClaims.aud || []).every((a) => declared.has(a)), JSON.stringify(adminClaims));
-    ok('…and NOT for apps that declare none (beigeboard, lazuros, ordeck, auth, jkdeploy)',
-      !adminScope.some((s) => /^(beigeboard|lazuros|ordeck|auth|jkdeploy|staging):admin$/.test(s)), JSON.stringify(adminScope));
+    ok('…and NOT for apps that declare none (beigeboard, ordeck, auth, jkdeploy)',
+      !adminScope.some((s) => /^(beigeboard|ordeck|auth|jkdeploy|staging):admin$/.test(s)), JSON.stringify(adminScope));
     ok('…and suite:admin is unchanged', adminScope.includes('suite:admin'), JSON.stringify(adminScope));
 
     // A service client configured with a scope nothing declares refuses to BOOT.
@@ -522,18 +525,18 @@ try {
       });
       return { code, log };
     };
-    const typo = await bootWith('lazuros:0123456789abcdef:beigeboard:wirte', 1);
+    const typo = await bootWith('myworker:0123456789abcdef:beigeboard:wirte', 1);
     ok('a typo\'d verb (beigeboard:wirte) refuses to boot, naming the scope',
       typo.code !== 0 && typo.code !== 'timeout' && typo.log.includes("'beigeboard:wirte' is not grantable"), typo.log.slice(-300));
-    const undeclared = await bootWith('lazuros:0123456789abcdef:ordeck:write', 2);
+    const undeclared = await bootWith('myworker:0123456789abcdef:ordeck:write', 2);
     ok('a scope for an app that declares no writes (ordeck:write) refuses to boot',
       undeclared.code !== 0 && undeclared.code !== 'timeout' && undeclared.log.includes("'ordeck:write' is not grantable"), undeclared.log.slice(-300));
     // ⚠️ A secret containing ':' with no scopes after it cuts into a tail that passes
     // the <app>:<verb> shape — and that tail IS part of the secret.
-    const leaky = await bootWith('lazuros:pp:qq:rr', 3);
+    const leaky = await bootWith('myworker:pp:qq:rr', 3);
     ok('an unknown-app scope refuses to boot WITHOUT printing it (it may be a secret fragment)',
       leaky.code !== 0 && leaky.code !== 'timeout' && !leaky.log.includes('qq:rr') && /scope #1 names no suite app/.test(leaky.log), leaky.log.slice(-300));
-    const fine = await bootWith('lazuros:0123456789abcdef:beigeboard:create', 4);
+    const fine = await bootWith('myworker:0123456789abcdef:beigeboard:create', 4);
     ok('a declared-ladder scope (beigeboard:create) boots', fine.code === 'timeout', `exit ${fine.code}: ${fine.log.slice(-200)}`);
   }
 

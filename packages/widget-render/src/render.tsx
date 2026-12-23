@@ -45,7 +45,7 @@ export interface WidgetHost {
   slices: Readonly<Record<string, unknown>>;
   /** Where the frame's signed-out state sends someone to sign in. */
   authUrl: string;
-  /** The suite-wide LazurOS kill switch (profile → AI). Off, a widget that binds an AI app
+  /** The suite-wide AI kill switch (profile → AI). Off, a widget that binds an AI app
    *  does not render — or read, or run anything. */
   aiEnabled: boolean;
   /** This instant, epoch ms: `$now`, what `fmt: 'ago'` measures against. A host that ticks

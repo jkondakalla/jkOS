@@ -111,9 +111,10 @@ const CAPABILITIES = {
   capabilities: [
     {
       id: 'createItem', label: 'Add a task', method: 'POST', path: '/items',
+      // ai: false — a field no sentence to the assistant is about, which it otherwise fills in.
       body: [
         { name: 'title',          type: 'string', label: 'Title', required: true, max: 500 },
-        { name: 'week_start',     type: 'date',   label: 'Week bench (ISO Monday)' },
+        { name: 'week_start',     type: 'date',   label: 'Week bench (ISO Monday)', ai: false },
         { name: 'due_date',       type: 'date',   label: 'Due date' },
         { name: 'scheduled_time', type: 'time',   label: 'Time' },
         { name: 'notes',          type: 'text',   label: 'Notes' },
@@ -122,24 +123,24 @@ const CAPABILITIES = {
         // server has always taken these three, and the web's goal and list adds send them; a
         // write the declaration didn't name was one a peer couldn't know it could make.
         // parent_id must be one of the caller's own items (validParentId), or it is a 400.
-        { name: 'parent_id',      type: 'number', label: 'Under (a goal or milestone of yours)', ref: 'beigeboard.items' },
-        { name: 'scope',          type: 'string', label: "Scope: 'day', 'week', 'month', 'year' or 'project'", max: 20 },
-        { name: 'accent',         type: 'string', label: 'Accent (a colour)', max: 40 },
-        { name: 'tags',           type: 'string', label: 'Tags (comma-separated)' },
-        { name: 'ext_ref',        type: 'string', label: 'External ref' },
+        { name: 'parent_id',      type: 'number', label: 'Under (a goal or milestone of yours)', ref: 'beigeboard.items', ai: false },
+        { name: 'scope',          type: 'string', label: "Scope: 'day', 'week', 'month', 'year' or 'project'", max: 20, ai: false },
+        { name: 'accent',         type: 'string', label: 'Accent (a colour)', max: 40, ai: false },
+        { name: 'tags',           type: 'string', label: 'Tags (comma-separated)', ai: false },
+        { name: 'ext_ref',        type: 'string', label: 'External ref', ai: false },
         // Routine cadence. Declared on the WRITE contract because a peer creating a
         // kind:'routine' with no cadence would create an inert row — the two fields
         // are the routine. The occurrences it produces are plain tasks a peer reads
         // through the `items` dataset like any other, with no routine concept
         // needed; see src/routines.js.
-        { name: 'cadence_days',   type: 'string', label: 'Routine: days (offsets from Monday, "0,2,4")' },
-        { name: 'cadence_count',  type: 'number', label: 'Routine: times per week' },
+        { name: 'cadence_days',   type: 'string', label: 'Routine: days (offsets from Monday, "0,2,4")', ai: false },
+        { name: 'cadence_count',  type: 'number', label: 'Routine: times per week', ai: false },
         // The routine DOCUMENT — steps and progression rules (src/routine-spec.js).
         // Declared here for the same reason the cadence is: a peer creating a
         // routine without it creates a session with no content. Prefer
         // `importRoutine` below for anything more than a one-line document — it
         // resolves library refs, is idempotent by slug, and returns the lint.
-        { name: 'spec',           type: 'json',   label: 'Routine: the step document', schema: 'beigeboard.routineVocabulary' },
+        { name: 'spec',           type: 'json',   label: 'Routine: the step document', schema: 'beigeboard.routineVocabulary', ai: false },
         // WEAVE.md §3.4 — a repeated key replays the first create instead of adding a
         // second row. Declared, because the declaration IS the protection: a caller
         // reading this doc cannot otherwise know the door dedups.
@@ -205,26 +206,26 @@ const CAPABILITIES = {
       id: 'updateItem', label: 'Reschedule / edit', method: 'PATCH', path: '/items/:id',
       body: [
         { name: 'id',             type: 'number', label: 'Item id', required: true },
-        { name: 'week_start',     type: 'date',   label: 'Week bench (ISO Monday)' },
+        { name: 'week_start',     type: 'date',   label: 'Week bench (ISO Monday)', ai: false },
         { name: 'due_date',       type: 'date',   label: 'Due date' },
         { name: 'end_date',       type: 'date',   label: 'End date (multi-day)' },
         { name: 'scheduled_time', type: 'time',   label: 'Start time' },
         { name: 'scheduled_end',  type: 'time',   label: 'End time' },
         { name: 'title',          type: 'string', label: 'Title', max: 500 },
         { name: 'notes',          type: 'text',   label: 'Notes' },
-        { name: 'accent',         type: 'string', label: 'Accent' },
-        { name: 'kind',           type: 'enum',   label: 'Kind', enum: ['task', 'event'] },
-        { name: 'cadence_days',   type: 'string', label: 'Routine: days (offsets from Monday, "0,2,4")' },
-        { name: 'cadence_count',  type: 'number', label: 'Routine: times per week' },
-        { name: 'spec',           type: 'json',   label: 'Routine: the step document', schema: 'beigeboard.routineVocabulary' },
-        { name: 'cadence_rule',   type: 'string', label: "Routine: cadence beyond weekly ('every_n_days:3', 'monthly:15', 'rolling:3', 'rrule:…')" },
+        { name: 'accent',         type: 'string', label: 'Accent', ai: false },
+        { name: 'kind',           type: 'enum',   label: 'Kind', enum: ['task', 'event'], ai: false },
+        { name: 'cadence_days',   type: 'string', label: 'Routine: days (offsets from Monday, "0,2,4")', ai: false },
+        { name: 'cadence_count',  type: 'number', label: 'Routine: times per week', ai: false },
+        { name: 'spec',           type: 'json',   label: 'Routine: the step document', schema: 'beigeboard.routineVocabulary', ai: false },
+        { name: 'cadence_rule',   type: 'string', label: "Routine: cadence beyond weekly ('every_n_days:3', 'monthly:15', 'rolling:3', 'rrule:…')", ai: false },
         // On an OCCURRENCE, not on the routine: what the user actually did. It is
         // the one field the progression engine reads BACK — an `autoregulated`
         // step advances only when the log says the top of its range was met — so a
         // peer that records real sets is feeding the routine, not just annotating
         // it. Shape: { steps: { <stepKey>: { done, met, sets: [{value, load}] } } }.
-        { name: 'performed',      type: 'json',   label: 'Occurrence: what was actually done' , schema: 'beigeboard.routineVocabulary' },
-        { name: 'deload_override', type: 'number', label: 'Occurrence: 1 = take this one easy (prefer POST /items/:id/deload, which also reconciles)' },
+        { name: 'performed',      type: 'json',   label: 'Occurrence: what was actually done' , schema: 'beigeboard.routineVocabulary', ai: false },
+        { name: 'deload_override', type: 'number', label: 'Occurrence: 1 = take this one easy (prefer POST /items/:id/deload, which also reconciles)', ai: false },
       ],
       returns: ITEM_SHAPE,
       invalidates: [ITEMS_KEY], scopes: ['beigeboard:write'],
@@ -238,7 +239,7 @@ const CAPABILITIES = {
          `days: ['mon','thu']` as well as the raw Monday-offset encoding, and it
          returns the LINT — the tier that says "no step in this routine ever gets
          harder", which is the way an AI-authored routine actually fails. */
-      id: 'importRoutine', label: 'Import a routine (JSON document)', method: 'POST', path: '/routines/import',
+      id: 'importRoutine', ai: false, label: 'Import a routine (JSON document)', method: 'POST', path: '/routines/import',
       body: [
         { name: 'slug',          type: 'string', label: 'Stable id — re-importing the same slug UPDATES' },
         { name: 'title',         type: 'string', label: 'Title', required: true, max: 500 },
@@ -359,7 +360,7 @@ const CAPABILITIES = {
       body: [
         { name: 'items',    type: 'json', label: 'Items — a nested tree or a flat ref/parent list', required: true, schema: 'beigeboard.items' },
         { name: 'defaults', type: 'json', label: 'Field defaults applied to every item (optional)', schema: 'beigeboard.items' },
-        // WEAVE.md §3.4 — LazurOS's write-back sends one derived from the job id, so a
+        // WEAVE.md §3.4 — an AI job's write-back sends one derived from the job id, so a
         // job that finishes twice imports once. Ignored by ?dryRun=1.
         idempotencyBodyField(),
       ],
@@ -374,9 +375,9 @@ const CAPABILITIES = {
     },
     // NO AI capabilities here. BeigeBoard used to declare `parseTask` + `breakdownGoal`
     // over its own /api/ai/* routes, which proxied a synchronous Ollama chat call. That
-    // whole surface is retired: AI is LazurOS's job, it is ASYNCHRONOUS (202 {job_id} →
+    // whole surface is retired: AI belongs to a separate app, it is ASYNCHRONOUS (202 {job_id} →
     // poll), and its results come back INTO BeigeBoard through `createItem`/`importItems`
-    // below via delegated write-back. So an AI parse is a LazurOS capability composed with
+    // below via delegated write-back. So an AI parse is an AI app's capability composed with
     // a BeigeBoard one — not a second, parallel AI surface bolted onto this app.
 
     /* ── The routine + calendar writes (BB-7) ─────────────────────────────────
@@ -384,7 +385,7 @@ const CAPABILITIES = {
      * how a whole authored routine arrives, and it was reachable only by reading
      * the source — the exact surface an AI author most needs to find. */
     {
-      id: 'importRoutineBundle', label: 'Import a routine bundle', method: 'POST', path: '/routines/bundle',
+      id: 'importRoutineBundle', ai: false, label: 'Import a routine bundle', method: 'POST', path: '/routines/bundle',
       /* The bundle IS the body (readBundle): its keys at the top level, never wrapped. This
          declared { bundle, dryRun } until 2026-11-17, and a peer that sent that got "nothing
          to import"; dryRun was never a body field but the ?dryRun=1 query the web sends. */
@@ -449,6 +450,7 @@ const DATASETS = {
         { name: 'scope',          type: 'string', label: 'Scope',                                          column: 'scope',      op: 'eq' },
         { name: 'week_start',     type: 'date',   label: 'Week bench (ISO Monday)',                        column: 'week_start', op: 'eq' },
         { name: 'due_date',       type: 'date',   label: 'Due date',                                       column: 'due_date',   op: 'eq' },
+        { name: 'completed',      type: 'boolean', label: 'Done',                                          column: 'completed',  op: 'eq' },
         { name: 'ext_ref_prefix', type: 'string', label: 'External-ref prefix (an app\'s own items)',      column: 'ext_ref',    op: 'prefix', doc: extRefFieldDoc(EXT_REFS) },
         { name: 'since',          type: 'string', label: 'Updated since (updated_at delta)',               column: 'updated_at', op: 'gt' },
         { name: 'tags',           type: 'string', label: 'Tags (comma-separated; ANDed)',                  column: 'tags',       op: 'tags' },

@@ -37,8 +37,7 @@ let failed = 0;
 const fail = (msg) => { console.error(`✗ ${msg}`); failed++; };
 const ok = (msg) => console.log(`✓ ${msg}`);
 
-// LazurOS has no browser form surface of its own to hold to `.jk-field`.
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.turbo', 'lazuros']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.turbo']);
 
 function sources(dir, exts) {
   const out = [];

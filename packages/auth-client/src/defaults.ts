@@ -1,5 +1,5 @@
 import { ACCENT_SCHEMES } from '@jkos/design';
-import type { JkOSTheme, EffectsPreferences, LazurPreferences } from './types';
+import type { JkOSTheme, EffectsPreferences, AiPreferences } from './types';
 
 // The house default is the first accent scheme (amber · cyan) — single source of
 // truth in @jkos/design, so the default and the chooser's first slot never drift.
@@ -20,6 +20,6 @@ export const DEFAULT_EFFECTS: EffectsPreferences = {
   artifacts:     false,
 };
 
-export const DEFAULT_LAZUROS: LazurPreferences = {
+export const DEFAULT_AI: AiPreferences = {
   enabled: true,
 };

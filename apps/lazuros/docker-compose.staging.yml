@@ -1,0 +1,25 @@
+name: jkos-staging-lazuros
+services:
+  lazuros-app:
+    build:
+      context: ../..
+      dockerfile: apps/lazuros/Dockerfile
+    container_name: staging-lazuros-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3012"
+      DB_PATH: /data/lazuros.db
+      # Only tokens minted for this app are accepted (AC-5).
+      JKOS_APP_ID: lazuros
+      JKOS_COOKIE_SUFFIX: "_staging"
+      JKOS_AUTH_ISSUER: "jkos-auth-staging"
+    volumes:
+      - ${LAZUROS_DATA_PATH:-/mnt/Luna/Backends/Staging/lazuros-data}:/data
+    networks:
+      - nginx-staging-proxy
+
+networks:
+  nginx-staging-proxy:
+    external: true
+    name: nginx-staging-proxy

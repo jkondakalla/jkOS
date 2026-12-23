@@ -1,6 +1,6 @@
 {
   "id": "lazuros-jobs",
-  "label": "LazurOS Jobs",
+  "label": "LazurOS jobs",
   "sizing": {
     "desktop": {
       "w": 4,
@@ -17,9 +17,9 @@
   },
   "spec": {
     "frame": {
-      "eyebrow": "JOBS",
+      "eyebrow": "AI JOBS",
       "source": "LAZUROS",
-      "empty": "No jobs yet — ask LazurOS something."
+      "empty": "Nothing asked yet."
     },
     "sources": {
       "jobs": {
@@ -41,26 +41,25 @@
           "DONE": "ok",
           "FAILED": "danger",
           "IN_PROGRESS": "accent",
-          "PENDING_WAKEUP": "warn"
+          "WAKING": "warn"
         },
         "fallback": "muted"
+      },
+      "title": {
+        "src": "$",
+        "path": "label"
+      },
+      "sub": {
+        "src": "$",
+        "path": "error"
       },
       "lead": {
         "src": "$",
         "path": "status",
         "map": {
           "PENDING": "QUEUED",
-          "PENDING_WAKEUP": "WAKING",
           "IN_PROGRESS": "RUNNING"
         }
-      },
-      "title": {
-        "src": "$",
-        "path": "capability"
-      },
-      "sub": {
-        "src": "$",
-        "path": "error"
       },
       "detail": {
         "src": "$",

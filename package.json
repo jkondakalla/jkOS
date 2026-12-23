@@ -2,7 +2,7 @@
   "name": "jkos",
   "private": true,
   "version": "1.0.0",
-  "description": "jkOS — self-hosted suite. ORDECK, jkAuth, BeigeBoard, LazurOS and KourOS, sharing @jkos/* packages; native Android + Linux desktop shells in native/.",
+  "description": "jkOS — self-hosted suite. ORDECK, jkAuth, BeigeBoard and KourOS, sharing @jkos/* packages; native Android + Linux desktop shells in native/.",
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
@@ -52,6 +52,7 @@
     "android:build": "node native/android/build.mjs",
     "native:gen": "node native/gen-native.mjs",
     "widget": "node scripts/widget.mjs",
+    "ai:eval": "node packages/harness/test/eval.mjs",
     "widgets:gen": "node packages/widgets/scripts/gen.mjs",
     "sync:tokens": "node scripts/sync-tokens.mjs"
   },

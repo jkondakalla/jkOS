@@ -23,8 +23,7 @@
 //   scope             = id + ':' + verb        (the capability scope namespace)
 //
 // Per-app override seam: an app whose edge paths cannot derive from its id pins
-// `apiBase`/`healthPath`. LazurOS is the only such app: a host-network AI gateway with
-// a bespoke `/api/lazuros/health`.
+// `apiBase`/`healthPath`. No app uses it today.
 //
 // Zero deps, CJS, no build step: require()'d by jkAuth + the beigeboard backend,
 // imported (via CJS interop) by the nginx generator + prober (ESM) and manifest.ts
@@ -33,9 +32,7 @@
 /**
  * The suite. Order is the systems-panel probe order. Optional flags gate which
  * derived surface an app exposes; `registry: false` keeps an app out of the jkAuth
- * registry. LazurOS now HAS a registry row (so its capability scopes are role-gated
- * and the portal hydrates its ai/capabilities/datasets metadata) but a null `origin`
- * — it's reached only through the `/api/lazuros` edge proxy, never as a launcher tile.
+ * registry. A null `origin` means no launcher tile (an internal gateway).
  */
 const APPS = [
   {
@@ -58,20 +55,27 @@ const APPS = [
     allowedRoles: ['admin'], // the admin-only staging origin — no backend surface
   },
   {
-    id: 'lazuros', name: 'LazurOS', origin: null, // internal AI gateway: no browsable origin (no launcher tile)
-    allowedRoles: ['admin', 'user'], // registry row gates capability scopes (lazuros:write) by role; guests excluded
-    upstream: 'host.docker.internal:8080', kind: 'lazuros',
-    health: true, api: true, ai: true,
-    capabilities: true, datasets: true, // Weave write+read contracts (LazurOS refactor)
-    activity: true,                     // its `jobs` queue IS a per-user record of what was asked (XC-2 / D6)
-    apiBase: '/api/lazuros', healthPath: '/api/lazuros/health', // host-network, bespoke paths
-  },
-  {
     id: 'kouros', name: 'KourOS', origin: 'https://kouros.jkos.net',
     allowedRoles: ['user', 'admin'],
     upstream: 'kouros-app:3011', health: true, api: true,
     capabilities: true, datasets: true, activity: true,
     edge: 'standard', // GENERATED nginx server block + staging subpath (gen-nginx-weave.mjs)
+  },
+  {
+    // The suite's AI: a job queue in front of a model on another computer. No origin, so no
+    // launcher tile; its cards are on ORDECK. `ai` puts it behind the suite's AI switch.
+    id: 'lazuros', name: 'LazurOS', origin: null, ai: true,
+    allowedRoles: ['user', 'admin'],
+    upstream: 'lazuros-app:3012', health: true, api: true,
+    capabilities: true, datasets: true, activity: true,
+  },
+  {
+    // The 3D printer. Admin only: it can heat and move a machine in a house. No capability or
+    // dataset doc on purpose — nothing else in the suite should be able to start a print.
+    id: 'extrudos', name: 'ExtrudOS', origin: 'https://extrudos.jkos.net',
+    allowedRoles: ['admin'],
+    upstream: 'extrudos-app:3013', health: true, api: true,
+    edge: 'standard',
   },
   {
     // WV-8: jkDeploy was absent from the directory entirely, so "deploy staging"
@@ -140,7 +144,7 @@ function registrySeed() {
   return APPS.filter((a) => a.registry !== false).map((a) => ({
     id: a.id,
     name: a.name,
-    origin: a.origin || '', // app_registry.origin is NOT NULL; an origin-less gateway (LazurOS) stores ''
+    origin: a.origin || '', // app_registry.origin is NOT NULL; an origin-less gateway stores ''
     icon_url: null,
     allowed_roles: a.allowedRoles.join(','),
     api_base: apiBaseOf(a),
@@ -178,8 +182,8 @@ function manifestApps() {
 }
 
 /** nginx peer-proxy rows (every app with a container upstream). `slug` is the edge
- *  token (derived from apiBase, so a pinned apiBase keeps its own); `kind` flags the LazurOS
- *  host-network special case the generator block-handles. */
+ *  token (derived from apiBase, so a pinned apiBase keeps its own); `kind` flags a
+ *  special case the generator block-handles. */
 function peers() {
   return APPS.filter((a) => a.upstream).map((a) => {
     const apiBase = apiBaseOf(a)
@@ -245,6 +249,7 @@ const TEST_PORTS = Object.freeze({
   'kouros:home.smoke': 3990,
   // The listening session — two listeners, three devices each, over raw SSE.
   'kouros:session.smoke': 3993,
+  'kouros:signals.smoke': 3996,
   'beigeboard:delta.smoke': 3986,
   'beigeboard:import.smoke': 3987,
   'beigeboard:items.smoke': 3988,
@@ -252,6 +257,8 @@ const TEST_PORTS = Object.freeze({
   'beigeboard:routines.smoke': 3991,
   'beigeboard:routine-spec.smoke': 3992,
   'suite-prober:roundtrip': 3994,
+  'lazuros:lazuros.smoke': 3995,
+  'extrudos:extrudos.smoke': 3979,
 })
 
 /** Every port with its claimant — container service ports (from `upstream`) plus

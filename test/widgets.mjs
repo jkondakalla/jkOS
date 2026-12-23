@@ -277,14 +277,14 @@ for (const dir of ['packages/widget-render/src', 'apps/ordeck/src/hud']) {
     import { resolveBinding } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, 'packages/weave/src/shared/binding.js')).href)};
     export { resolveBinding };
     export const reads = [];
-    export const readDataset = async (app, dataset, params) => { reads.push({ app, dataset, params }); return { state: 'ready', data: [], def: { invalidates: ['lazuros.jobs'] } }; };
+    export const readDataset = async (app, dataset, params) => { reads.push({ app, dataset, params }); return { state: 'ready', data: [], def: { invalidates: ['aiapp.jobs'] } }; };
     export const subscribe = () => () => {};
     export const suiteApps = () => ({ beigeboard: { origin: 'https://beigeboard.jkos.net' }, ordeck: { origin: 'https://jkos.net' } });
   `);
   const src = await import(pathToFileURL(emitTs('packages/widget-render/src/sources.ts', 'sources.mjs', { react: './react.mjs', '@jkos/weave': './weave.mjs' })).href);
   const weaveStub = await import(pathToFileURL(join(tmp, 'weave.mjs')).href);
   const ORIGINS = ['https://jkos.net', 'https://beigeboard.jkos.net'];
-  check(src.refusedUrl('/api/lazuros/jobs', ORIGINS) !== null, 'refusedUrl: a relative URL (this origin) is refused');
+  check(src.refusedUrl('/api/beigeboard/items', ORIGINS) !== null, 'refusedUrl: a relative URL (this origin) is refused');
   check(src.refusedUrl('http://api.example.com/x', ORIGINS) !== null, 'refusedUrl: plain http is refused');
   check(/part of this suite/.test(src.refusedUrl('https://beigeboard.jkos.net/api/items', ORIGINS) ?? ''), 'refusedUrl: a suite subdomain is refused');
   check(/part of this suite/.test(src.refusedUrl('https://kouros.jkos.net/api/tracks', ORIGINS) ?? ''), 'refusedUrl: …and any other subdomain of the suite domain');
@@ -293,8 +293,8 @@ for (const dir of ['packages/widget-render/src', 'apps/ordeck/src/hud']) {
   globalThis.fetch = async () => { fetched++; return resp(200, []); };
   const refused = await src.liveReader('items', { kind: 'fetch', url: 'https://beigeboard.jkos.net/api/items' }, {});
   check(refused.state === 'refused' && fetched === 0, 'liveReader: a suite fetch is REFUSED and never requested');
-  const viaDecl = await src.liveReader('jobs', { kind: 'dataset', app: 'lazuros', dataset: 'jobs' }, { job_id: 'j1' });
-  check(weaveStub.reads.at(-1)?.dataset === 'jobs' && weaveStub.reads.at(-1)?.params.job_id === 'j1' && viaDecl.invalidates?.[0] === 'lazuros.jobs',
+  const viaDecl = await src.liveReader('jobs', { kind: 'dataset', app: 'aiapp', dataset: 'jobs' }, { job_id: 'j1' });
+  check(weaveStub.reads.at(-1)?.dataset === 'jobs' && weaveStub.reads.at(-1)?.params.job_id === 'j1' && viaDecl.invalidates?.[0] === 'aiapp.jobs',
     "liveReader: a dataset is read through its declaration, and hands back the dataset's invalidation keys to subscribe");
   check(JSON.stringify(src.resolveParams({ job_id: { src: '$result', path: 'job_id' }, status: 'DONE', gone: { src: 'x' } }, { $result: { job_id: 'j9' } }))
     === JSON.stringify({ job_id: 'j9', status: 'DONE', gone: null }), 'resolveParams: bindings resolve against the scope; a missing one is null (the read goes idle)');
@@ -308,17 +308,17 @@ for (const dir of ['packages/widget-render/src', 'apps/ordeck/src/hud']) {
   check(src.settleDelay([SEARCH, PLAIN], k({ q: 'a' }, {}), k({ q: 'a' }, {})) === 0, 'settleDelay: nothing changed, nothing waits');
 
   // The frame's state: what a card shows instead of its body. The ORDER is the contract.
-  const TWO = { a: { kind: 'dataset', app: 'lazuros', dataset: 'jobs' }, b: { kind: 'dataset', app: 'kouros', dataset: 'tracks' } };
+  const TWO = { a: { kind: 'dataset', app: 'aiapp', dataset: 'jobs' }, b: { kind: 'dataset', app: 'kouros', dataset: 'tracks' } };
   const cs = (a, b, data = {}) => src.cardState(TWO, { a: { state: a }, b: { state: b } }, data).kind;
   check(src.cardState(undefined, {}, {}).kind === 'ready', 'cardState: a widget with no sources is ready (its slices carry their own flags)');
   check(cs('signed-out', 'ready', { b: [1] }) === 'signed-out', 'cardState: signed-out wins over data — nothing else can be read until they sign in');
   check(cs('forbidden', 'loading') === 'forbidden', 'cardState: forbidden, with nothing to show');
   check(cs('unavailable', 'ready', { b: [1] }) === 'unavailable' && cs('refused', 'ready', { b: [1] }) === 'unavailable', 'cardState: an undeclared or refused source is unavailable');
-  check(src.cardState(TWO, { a: { state: 'offline' }, b: { state: 'loading' } }, {}).app === 'lazuros', 'cardState: a down source with no data names its app');
+  check(src.cardState(TWO, { a: { state: 'offline' }, b: { state: 'loading' } }, {}).app === 'aiapp', 'cardState: a down source with no data names its app');
   check(cs('loading', 'ready', { b: [1] }) === 'loading', 'cardState: loading while any source has no first answer');
   check(cs('empty', 'empty', { a: [], b: [] }) === 'empty' && cs('empty', 'ready', { a: [], b: [1] }) === 'ready', 'cardState: empty only when EVERY source answered nothing');
   const stale = src.cardState(TWO, { a: { state: 'offline' }, b: { state: 'ready' } }, { a: [1], b: [1] });
-  check(stale.kind === 'ready' && stale.stale?.app === 'lazuros', 'cardState: a source that had data and then went offline keeps it, marked stale');
+  check(stale.kind === 'ready' && stale.stale?.app === 'aiapp', 'cardState: a source that had data and then went offline keeps it, marked stale');
   check(cs('idle', 'ready', { b: [1] }) === 'ready', "cardState: an idle source (a parameter not known yet) is the body's business");
 }
 
@@ -341,41 +341,41 @@ for (const dir of ['packages/widget-render/src', 'apps/ordeck/src/hud']) {
     './shared/jobs.js': pathToFileURL(join(REPO_ROOT, 'packages/weave/src/shared/jobs.js')).href,
   })).href);
   const FAST = { intervalMs: 5, maxIntervalMs: 10, timeoutMs: 2000 };
-  st.doc = { datasets: [{ id: 'jobs', shape: 'jobs', invalidates: ['lazuros.jobs'] }] };
+  st.doc = { datasets: [{ id: 'jobs', shape: 'jobs', invalidates: ['aiapp.jobs'] }] };
   const J = (status, extra = {}) => ({ id: 'j1', status, result: null, error: null, ...extra });
 
   st.rows = [J('PENDING'), J('IN_PROGRESS'), J('DONE', { result: { response: '42' } })];
   const seen = [];
-  const done = await fj.followJob('lazuros', 'j1', { ...FAST, onUpdate: (o) => seen.push(o.status) });
+  const done = await fj.followJob('aiapp', 'j1', { ...FAST, onUpdate: (o) => seen.push(o.status) });
   check(done.phase === 'done' && JSON.stringify(done.result) === '{"response":"42"}', 'followJob: a DONE job hands back what it RESOLVED to');
   check(st.last.id === 'jobs' && st.last.params.job_id === 'j1', 'followJob: the job is looked up by job_id in the dataset declaring shape: jobs');
   check(JSON.stringify(seen) === JSON.stringify(['PENDING', 'IN_PROGRESS', 'DONE']), 'followJob: every reading is reported, with the app\'s own status word');
 
   st.rows = [J('FAILED', { error: 'the model answered no JSON' })];
-  const failed = await fj.followJob('lazuros', 'j1', FAST);
+  const failed = await fj.followJob('aiapp', 'j1', FAST);
   check(failed.phase === 'failed' && failed.error === 'the model answered no JSON', 'followJob: a FAILED job hands back its error');
 
   st.rows = [J('PENDING')];
-  const lost = await fj.followJob('lazuros', 'j1', { ...FAST, timeoutMs: 40 });
+  const lost = await fj.followJob('aiapp', 'j1', { ...FAST, timeoutMs: 40 });
   check(lost.phase === 'lost' && /stopped waiting/.test(lost.error), 'followJob: a job that never ends is given up on as lost, not followed for ever');
 
   st.rows = ['signed-out'];
-  check((await fj.followJob('lazuros', 'j1', FAST)).phase === 'lost', 'followJob: signed out ends the follow');
+  check((await fj.followJob('aiapp', 'j1', FAST)).phase === 'lost', 'followJob: signed out ends the follow');
   st.rows = [null];
-  check((await fj.followJob('lazuros', 'j1', FAST)).phase === 'lost', 'followJob: a job the app does not have is lost, not pending');
+  check((await fj.followJob('aiapp', 'j1', FAST)).phase === 'lost', 'followJob: a job the app does not have is lost, not pending');
 
   st.rows = ['offline', J('DONE', { result: { response: 'ok' } })];
-  check((await fj.followJob('lazuros', 'j1', FAST)).phase === 'done', 'followJob: a transient offline read is waited out');
+  check((await fj.followJob('aiapp', 'j1', FAST)).phase === 'done', 'followJob: a transient offline read is waited out');
 
   st.doc = { datasets: [{ id: 'jobs' }] };
-  check(/declares no jobs dataset/.test((await fj.followJob('lazuros', 'j1', FAST)).error ?? ''), 'followJob: an app with no common-shape jobs dataset cannot be followed, and says so');
+  check(/declares no jobs dataset/.test((await fj.followJob('aiapp', 'j1', FAST)).error ?? ''), 'followJob: an app with no common-shape jobs dataset cannot be followed, and says so');
 
-  st.doc = { datasets: [{ id: 'jobs', shape: 'jobs', invalidates: ['lazuros.jobs'] }] };
+  st.doc = { datasets: [{ id: 'jobs', shape: 'jobs', invalidates: ['aiapp.jobs'] }] };
   st.rows = [J('PENDING'), J('DONE', { result: {} })]; st.reads = 0;
   const slow = { intervalMs: 60_000, maxIntervalMs: 60_000, timeoutMs: 120_000 };
-  const woke = fj.followJob('lazuros', 'j1', slow);
+  const woke = fj.followJob('aiapp', 'j1', slow);
   await new Promise((r) => setTimeout(r, 20));
-  check(st.subs.some((x) => x.keys.includes('lazuros.jobs')), 'followJob: it subscribes to the jobs dataset\'s bus keys');
+  check(st.subs.some((x) => x.keys.includes('aiapp.jobs')), 'followJob: it subscribes to the jobs dataset\'s bus keys');
   st.subs.forEach((x) => x.fn());
   const t0 = Date.now();
   check((await woke).phase === 'done' && Date.now() - t0 < 1000, 'followJob: an invalidation re-reads at once, not at the next interval');
@@ -394,12 +394,12 @@ for (const dir of ['packages/widget-render/src', 'apps/ordeck/src/hud']) {
   check(!/\bw\.ai\b|\bdef\.ai\b/.test(read('apps/ordeck/src/pages/hud/RoomHUD.tsx') + read('apps/ordeck/src/hud/WidgetTray.tsx') + reg),
     'nothing in ORDECK reads a hand-set `ai` flag — AI-backed is usesAi(def), derived from the apps it binds');
   const ai = await importTs('packages/widget-render/src/ai.ts', 'ai.mjs', {
-    '@jkos/weave': `data:text/javascript,${encodeURIComponent("export const suiteApp = (id) => ({ lazuros: { ai: true }, beigeboard: {} })[id];")}`,
+    '@jkos/weave': `data:text/javascript,${encodeURIComponent("export const suiteApp = (id) => ({ aiapp: { ai: true }, beigeboard: {} })[id];")}`,
     '@jkos/widgets': WIDGETS,
   });
-  const lz = { id: 'l', label: 'L', sizing: {}, spec: { body: { t: 'button', text: 'GO', cmd: { app: 'lazuros', capability: 'query' } } } };
+  const lz = { id: 'l', label: 'L', sizing: {}, spec: { body: { t: 'button', text: 'GO', cmd: { app: 'aiapp', capability: 'query' } } } };
   const bb = { id: 'b', label: 'B', sizing: {}, spec: { body: { t: 'button', text: 'GO', cmd: { app: 'beigeboard', capability: 'createItem' } } } };
-  check(ai.usesAi(lz) && !ai.usesAi(bb), 'usesAi: a widget whose command reaches LazurOS is AI-backed; one reaching only BeigeBoard is not');
+  check(ai.usesAi(lz) && !ai.usesAi(bb), 'usesAi: a widget whose command reaches an AI app is AI-backed; one reaching only BeigeBoard is not');
 }
 
 // ── 9. one stylesheet ───────────────────────────────────────────────────────

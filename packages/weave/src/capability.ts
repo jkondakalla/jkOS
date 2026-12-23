@@ -44,6 +44,7 @@ export interface BodyField {
                          // (e.g. 'beigeboard.items') — the typed stud another lego snaps onto
   default?: unknown;     // literal default if the form omits it
   max?: number;          // length cap (string/text)
+  ai?: false;            // not offered to the assistant (@jkos/harness); the door still takes it
 
   /**
    * ⭐ FOR `type: 'json'` ONLY — what this document IS, and where its shape is
@@ -118,7 +119,7 @@ export interface CapabilityDef {
    * ⭐ ASYNC ONLY (WV-5). What the WORK eventually produces, as distinct from what the
    * CALL answers with.
    *
-   * ⚠️ THE BUG THIS EXISTS TO CLOSE. Every LazurOS capability declares
+   * ⚠️ THE BUG THIS EXISTS TO CLOSE. Every capability of the old AI gateway declared
    * `returns: [{ name:'job_id', type:'string' }]`. That is CORRECT for the HTTP response
    * — you get a job handle — and useless for composition, because a binding engine
    * reading `returns` sees a `string` where the real result lives, and will cheerfully
@@ -161,6 +162,9 @@ export interface CapabilityDef {
   invalidates?: string[];           // resource keys to refetch after success: ['beigeboard.items']
   roles?: string[];                 // coarse gate (defaults to the app's allowed_roles)
   scopes?: string[];                // fine gate, enforced by the resource app
+  /** false: the app's own machinery (a player reporting its position), which the assistant
+   *  is not offered (@jkos/harness). The door itself is unchanged; its scopes decide who
+   *  may call it. */
   ai?: boolean;
   doc?: string;                     // long-form description (a non-flat body or AI hint) — markdown ok
 }

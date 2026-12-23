@@ -1,7 +1,7 @@
 /**
  * The async result contract — `resolves` (WV-5, WEAVE.md §3.1).
  *
- * ⚠️ THE DEFECT, stated as the audit found it: every LazurOS capability declared
+ * ⚠️ THE DEFECT, stated as the audit found it: every capability of the old AI gateway declared
  * `returns: [{ name:'job_id', type:'string' }]`. That is CORRECT for the HTTP
  * response — you really do get a job handle — and USELESS for composition, because a
  * binding engine reading `returns` sees a `string` where the real answer lives and
@@ -24,7 +24,7 @@
  * is type information that is actively WRONG, and a binder trusts it.
  *
  * ⭐ AND IT MUST BE FOLLOWABLE. `resolves` says WHAT the work produces; nothing said
- * where to READ it. A caller holding a job_id had to learn from LazurOS's source that
+ * where to READ it. A caller holding a job_id had to learn from the app's source that
  * GET /jobs?job_id=… answers a row whose `result` holds it. So an app with an async
  * capability declares exactly one dataset in the common jobs shape (@jkos/weave
  * shared/jobs.js: a `job_id` filter, id/status/result/error rows, DONE/FAILED as the

@@ -201,7 +201,7 @@ try {
   }
 
   // ── L. No AI surface. BeigeBoard used to proxy a synchronous Ollama chat call at
-  //    /api/ai/*; LazurOS is an async job gateway now, and it writes results back
+  //    /api/ai/*; AI is a separate async job app now, and it writes results back
   //    through /api/items as the acting user. The route is gone, so it must 404 —
   //    not linger as an unauthenticated hole or a half-wired stub.
   const aiGone = await req('POST', '/api/ai/parse-task', { text: 'lunch tomorrow' }, A);

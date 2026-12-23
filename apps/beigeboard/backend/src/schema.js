@@ -140,7 +140,7 @@ const looksLikeCadenceSkips = (v) => {
    user never sees the input to. A drift statistic built over 'yesterday evening' or
    a local-time string with no zone produces a number that is wrong in a way nothing
    downstream can detect — and a variance finding that is confidently wrong is worse
-   than a missing one (ALGORITHMS.md §8.1). Empty clears. */
+   than a missing one. Empty clears. */
 const looksLikeStamp = (v) => {
   if (typeof v !== 'string') return false;
   const s = v.trim();

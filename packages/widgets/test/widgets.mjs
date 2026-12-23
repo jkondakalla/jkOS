@@ -17,6 +17,10 @@
 import { NODES, FRAME, KINDS, LIMITS, TONES, ACTIONS, childProps, validateWidget, sourcesOf, walkNodes, safeHref, appsOf,
   routeProblem, matchRoute, fillRoute, routeTable, pageFor, needsOf, isPortable, drawableIn, moleculesOf } from '../src/index.js'
 import { checkBindings } from '../src/semantic.js'
+import { widgetBrief, widgetIn, BRIEF_EXAMPLES } from '../src/brief.js'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
 
 let pass = 0, fail = 0
 const ok = (cond, msg, extra = '') => { if (cond) { pass++; console.log(`  ✓ ${msg}`) } else { fail++; console.error(`  ✗ ${msg} ${extra}`) } }
@@ -89,7 +93,7 @@ ok(problems({ id: 'screen', spec: { body: { t: 'text', text: 'x' } } }).length =
 console.log('2a · published: only declared server contracts')
 const pub = (spec, extra = {}) => validateWidget({ id: 'pub', label: 'Pub', sizing, spec, ...extra }, { published: true })
 const pubHas = (spec, path, code, extra) => pub(spec, extra).some((p) => p.path === path && p.code === code)
-const JOBS = { jobs: { kind: 'dataset', app: 'lazuros', dataset: 'jobs' } }
+const JOBS = { jobs: { kind: 'dataset', app: 'aiapp', dataset: 'jobs' } }
 ok(pub({ sources: JOBS, body: { t: 'rows', from: { src: 'jobs' }, title: { src: '$', path: 'title' }, empty: { src: '$sources', path: 'jobs.state' } } }).length === 0,
   'a published widget binding its own dataset (and the renderer\'s $, $sources) passes')
 ok(pubHas({ body: { t: 'metric', value: { src: 'systems', path: 'up' } } }, '/spec/body/value', 'unpublishable'), "a published widget binding a host's slice is refused, at the binding")
@@ -112,25 +116,25 @@ ok(problems(def(wide)).filter((p) => p.code === 'too-many-nodes').length === 1, 
 const withSources = (sources, ctx) => validateWidget({ id: 'probe', label: 'Probe', sizing, spec: { body: { t: 'text', text: 'x' }, sources } }, ctx)
 const srcHas = (sources, path, code, ctx) => withSources(sources, ctx).some((p) => p.path === path && p.code === code)
 ok(srcHas({ feed: { kind: 'fetch', url: 'javascript:alert(1)' } }, '/spec/sources/feed/url', 'bad-url'), 'a fetch source with a non-http url is refused')
-ok(srcHas({ jobs: { kind: 'fetch', url: '/api/lazuros/jobs' } }, '/spec/sources/jobs/url', 'bad-url'), 'a RELATIVE fetch (this origin) is refused — a widget reads only what an app declares')
+ok(srcHas({ jobs: { kind: 'fetch', url: '/api/beigeboard/items' } }, '/spec/sources/jobs/url', 'bad-url'), 'a RELATIVE fetch (this origin) is refused — a widget reads only what an app declares')
 ok(srcHas({ feed: { kind: 'fetch', url: 'http://api.example.com/x.json' } }, '/spec/sources/feed/url', 'bad-url'), 'a plain-http fetch is refused')
 const HOSTS = { suiteHosts: ['jkos.net', 'staging.jkos.net'] }
 ok(srcHas({ items: { kind: 'fetch', url: 'https://beigeboard.jkos.net/api/items' } }, '/spec/sources/items/url', 'suite-url', HOSTS), 'a fetch to a suite subdomain is refused, given the suite hosts')
 ok(srcHas({ items: { kind: 'fetch', url: 'https://jkos.net/api/beigeboard/items' } }, '/spec/sources/items/url', 'suite-url', HOSTS), '…and to the apex')
 ok(withSources({ wx: { kind: 'fetch', url: 'https://api.open-meteo.com/v1/forecast', poll: 900 } }, HOSTS).length === 0, 'an external public https fetch passes')
-ok(withSources({ jobs: { kind: 'dataset', app: 'lazuros', dataset: 'jobs', params: { job_id: { src: '$result', path: 'job_id' }, status: 'DONE' }, poll: 8 } }).length === 0, 'a dataset source with bound params passes')
-ok(srcHas({ jobs: { from: 'fetch', url: '/api/lazuros/jobs' } }, '/spec/sources/jobs/from', 'renamed'), 'the old `from` discriminator is refused, naming `kind`')
+ok(withSources({ jobs: { kind: 'dataset', app: 'aiapp', dataset: 'jobs', params: { job_id: { src: '$result', path: 'job_id' }, status: 'DONE' }, poll: 8 } }).length === 0, 'a dataset source with bound params passes')
+ok(srcHas({ jobs: { from: 'fetch', url: '/api/beigeboard/items' } }, '/spec/sources/jobs/from', 'renamed'), 'the old `from` discriminator is refused, naming `kind`')
 ok(withSources({ jobs: { from: 'fetch', url: '/api/x' } })[0]?.fix?.includes('"kind": "dataset"'), '…pointing a suite endpoint at a dataset')
 ok(srcHas({ t: { kind: 'hud', key: 'today' } }, '/spec/sources/t/kind', 'bad-source'), 'a hud source is refused — slices are always in scope')
 ok(withSources({ d: { kind: 'datset', app: 'x', dataset: 'y' } }).some((p) => p.fix === 'did you mean "dataset"?'), 'a typo\'d kind names the intended one')
 ok(srcHas({ d: { kind: 'dataset', dataset: 'jobs' } }, '/spec/sources/d/app', 'missing-prop'), 'a dataset source without its app is refused')
-ok(srcHas({ d: { kind: 'dataset', app: 'lazuros', dataset: 'jobs', url: '/x' } }, '/spec/sources/d/url', 'unknown-prop'), 'a key another kind uses is refused')
-ok(srcHas({ d: { kind: 'dataset', app: 'lazuros', dataset: 'jobs', params: { job_id: { src: '' } } } }, '/spec/sources/d/params/job_id', 'bad-binding'), 'a malformed param binding is refused')
+ok(srcHas({ d: { kind: 'dataset', app: 'aiapp', dataset: 'jobs', url: '/x' } }, '/spec/sources/d/url', 'unknown-prop'), 'a key another kind uses is refused')
+ok(srcHas({ d: { kind: 'dataset', app: 'aiapp', dataset: 'jobs', params: { job_id: { src: '' } } } }, '/spec/sources/d/params/job_id', 'bad-binding'), 'a malformed param binding is refused')
 ok(problems('nope').length === 1 && problems('nope')[0].code === 'not-an-object', 'a non-object is refused outright')
 ok(withSources({ s: { kind: 'dataset', app: 'kouros', dataset: 'search', params: { q: { src: '$form', path: 'q' } }, debounce: 300 } }).length === 0, 'a dataset source may debounce (ms)')
 ok(srcHas({ s: { kind: 'dataset', app: 'kouros', dataset: 'search', debounce: 10 } }, '/spec/sources/s/debounce', 'out-of-range'), "…within the manifest's bounds")
 ok(srcHas({ wx: { kind: 'fetch', url: 'https://api.example.com/x', debounce: 300 } }, '/spec/sources/wx/debounce', 'unknown-prop'), '…and only a dataset: a fetch has no params to settle')
-ok(srcHas({ d: { kind: 'dataset', app: 'lazuros', dataset: 'jobs', poll: 0 } }, '/spec/sources/d/poll', 'out-of-range'), 'a poll of 0 seconds is refused')
+ok(srcHas({ d: { kind: 'dataset', app: 'aiapp', dataset: 'jobs', poll: 0 } }, '/spec/sources/d/poll', 'out-of-range'), 'a poll of 0 seconds is refused')
 
 // ── 3. the walker ────────────────────────────────────────────────────────────
 ok(has(def({ t: 'stack', gap: 400, children: [] }), '/spec/body/gap', 'out-of-range'), "a number outside the manifest's bounds is refused (a 400px gap)")
@@ -154,7 +158,7 @@ ok(has(def({ t: 'when', cond: { eq: [{ src: '' }, 1] }, then: { t: 'text', text:
 ok(problems(def({ t: 'text', text: { src: '$', path: 'x', fmat: 'ago' } })).some((p) => /did you mean "fmt"/.test(p.message)), 'a typo\'d binding key names the intended one')
 ok(sourcesOf(def({ t: 'when', cond: { not: { eq: [{ src: 'today', path: 'n' }, 1] } }, then: { t: 'text', text: 'x' } })).has('today'), 'the walker finds a source inside a condition')
 
-const CMD = { app: 'lazuros', capability: 'query' }
+const CMD = { app: 'aiapp', capability: 'query' }
 ok(problems(def({ t: 'form', cmd: CMD, submit: 'ASK', children: [{ t: 'input', field: 'text' }], result: { t: 'text', text: { src: '$result', path: 'response' } } })).length === 0, 'a form may draw what its command produced in `result`')
 ok(problems(def({ t: 'button', text: 'GO', cmd: CMD, result: { t: 'text', text: { src: '$job', path: 'status' } } })).length === 0, '…and so may a button')
 ok(has(def({ t: 'form', cmd: CMD, submit: 'ASK', children: [], result: { t: 'input', field: 'x' } }), '/spec/body/result', 'misplaced'), 'a control in a form\'s result slot is refused — the result is drawn beside the form, not in it')
@@ -213,14 +217,14 @@ ok(JSON.stringify(seen) === JSON.stringify(['stack@', 'calendar@/children/0', 'l
 // ── 4. hrefs ─────────────────────────────────────────────────────────────────
 console.log('3b · what a widget reaches (AI-backed is derived, never declared)')
 const reaching = { id: 'r', sizing, spec: {
-  sources: { jobs: { kind: 'dataset', app: 'lazuros', dataset: 'jobs' }, wx: { kind: 'fetch', url: 'https://api.example.com/x' } },
+  sources: { jobs: { kind: 'dataset', app: 'aiapp', dataset: 'jobs' }, wx: { kind: 'fetch', url: 'https://api.example.com/x' } },
   body: { t: 'stack', children: [
     { t: 'form', cmd: { app: 'beigeboard', capability: 'createItem' }, submit: 'ADD', children: [] },
     { t: 'list', from: { src: 'jobs' }, item: { t: 'button', text: 'GO', cmd: { app: 'kouros', capability: 'x' } } },
   ] } } }
-ok(JSON.stringify([...appsOf(reaching)].sort()) === '["beigeboard","kouros","lazuros"]', 'appsOf: every dataset source\'s app and every command\'s, however deep')
+ok(JSON.stringify([...appsOf(reaching)].sort()) === '["aiapp","beigeboard","kouros"]', 'appsOf: every dataset source\'s app and every command\'s, however deep')
 ok(appsOf({ id: 'c', sizing, spec: { body: { t: 'text', text: 'x' } } }).size === 0, 'appsOf: a widget that reaches no app reaches none')
-ok(appsOf({ id: 'e', spec: { body: { t: 'button', text: 'ASK', on: { press: [{ set: 'q', to: '' }, { run: { app: 'lazuros', capability: 'query' } }] } } } }).has('lazuros'),
+ok(appsOf({ id: 'e', spec: { body: { t: 'button', text: 'ASK', on: { press: [{ set: 'q', to: '' }, { run: { app: 'aiapp', capability: 'query' } }] } } } }).has('aiapp'),
   "appsOf: an event's `run` reaches its app too — the AI kill switch is derived from it")
 ok(!sourcesOf({ t: 'button', text: 'GO', on: { press: { set: 'x', to: { src: 'clock', path: 'iso' } } } }).has('clock'), 'sourcesOf: an event resolves when it fires — not a display dependency')
 ok(has({ ...reaching, ai: true }, '/ai', 'derived'), 'a hand-set `ai` is refused — it is derived from what the widget binds')
@@ -400,7 +404,7 @@ ok(has(def({ t: 'use', widget: 'Not An Id' }), '/spec/body/widget', 'bad-type'),
 ok(pubHas({ body: useIt({ title: 'x' }) }, '/spec/body', 'unpublishable'), 'a published widget uses no part — it is whole in itself')
 const WIDGETS = {
   'kouros-cover': part({ t: 'text', text: { src: '$in', path: 'title' } }, IN),
-  'kouros-ai': { id: 'kouros-ai', spec: { body: { t: 'ask', cmd: { app: 'lazuros', capability: 'query' } } } },
+  'kouros-ai': { id: 'kouros-ai', spec: { body: { t: 'ask', cmd: { app: 'aiapp', capability: 'query' } } } },
   'kouros-loop-a': { id: 'kouros-loop-a', spec: { body: { t: 'use', widget: 'kouros-loop-b' } } },
   'kouros-loop-b': { id: 'kouros-loop-b', spec: { body: { t: 'use', widget: 'kouros-loop-a' } } },
   'kouros-leaf': { id: 'kouros-leaf', spec: { body: { t: 'text', text: 'x' } } },
@@ -420,7 +424,7 @@ ok(checkBindings(WIDGETS['kouros-loop-a'], { widgets: WIDGETS }).some((p) => p.c
 ok(!t2w({ t: 'use', widget: 'kouros-mid' }).some((p) => p.code === 'cycle'), 'two uses of one part (a diamond) is not a cycle')
 ok(t2wHas({ t: 'text', text: { src: '$in', path: 'titel' } }, '/spec/body/text', 'undeclared-path', { spec: { inputs: IN } }), "$in.<name> must be an input the widget declares")
 ok(t2wHas({ t: 'text', text: { src: '$in', path: 'title' } }, '/spec/body/text', 'unknown-source'), 'a widget with no inputs has no $in')
-ok(appsOf({ id: 'c', spec: { body: { t: 'use', widget: 'kouros-ai' } } }, WIDGETS).has('lazuros'), "appsOf follows a use into its part — a LazurOS part makes its card AI-backed")
+ok(appsOf({ id: 'c', spec: { body: { t: 'use', widget: 'kouros-ai' } } }, WIDGETS).has('aiapp'), "appsOf follows a use into its part — an AI app's part makes its card AI-backed")
 ok(appsOf({ id: 'c', spec: { body: { t: 'use', widget: 'kouros-loop-a' } } }, WIDGETS).size === 0, '…and survives a cycle')
 
 console.log('3g · a phone body (spec.mobile)')
@@ -428,11 +432,11 @@ const phone = (mobile, body = { t: 'text', text: 'wide' }) => ({ id: 'probe', la
 ok(problems(phone({ t: 'stack', children: [{ t: 'calendar' }] })).length === 0, 'a widget may carry a phone body, checked as a body (a molecule on its root)')
 ok(problems(phone({ t: 'input', field: 'x' })).some((p) => p.path === '/spec/mobile' && p.code === 'misplaced'), "…the same placement rules, at the phone body's own pointer")
 ok(checkBindings(phone({ t: 'text', text: { src: 'clock', path: 'hmm' } }), { slices: SLICES }).some((p) => p.path === '/spec/mobile/text' && p.code === 'undeclared-path'), '…and the same second tier')
-ok(appsOf(phone({ t: 'button', text: 'ASK', cmd: { app: 'lazuros', capability: 'query' } })).has('lazuros'), 'appsOf reads the phone body too — a command only the phone has still reaches its app (the kill switch)')
-ok(appsOf(phone({ t: 'use', widget: 'kouros-ai' }), WIDGETS).has('lazuros'), '…and so does a part only the phone uses')
+ok(appsOf(phone({ t: 'button', text: 'ASK', cmd: { app: 'aiapp', capability: 'query' } })).has('aiapp'), 'appsOf reads the phone body too — a command only the phone has still reaches its app (the kill switch)')
+ok(appsOf(phone({ t: 'use', widget: 'kouros-ai' }), WIDGETS).has('aiapp'), '…and so does a part only the phone uses')
 
 console.log('3h · portability — derived from what a widget binds')
-const portableDef = { id: 'p', spec: { sources: { jobs: { kind: 'dataset', app: 'lazuros', dataset: 'jobs' } }, state: { q: { type: 'string' } },
+const portableDef = { id: 'p', spec: { sources: { jobs: { kind: 'dataset', app: 'aiapp', dataset: 'jobs' } }, state: { q: { type: 'string' } },
   body: { t: 'rows', from: { src: 'jobs' }, title: { src: '$', path: 'title' }, on: { select: { set: 'q', to: { src: '$', path: 'id' } } } } } }
 ok(isPortable(portableDef), 'a widget binding only its own sources and the renderer\'s $ names is portable — any host can draw it')
 const bound = { id: 'b', spec: { body: { t: 'stack', children: [
@@ -447,6 +451,21 @@ ok(JSON.stringify(drawableIn(bound, HUDLIKE)) === '["slice player","action playe
 ok(drawableIn({ id: 'c', spec: { body: { t: 'text', text: { src: 'clock', path: 'hm' } } } }, HUDLIKE).length === 0, '…and nothing when it has it all')
 ok(needsOf({ id: 'u', spec: { body: { t: 'use', widget: 'kouros-ai' } } }, { ...WIDGETS, 'kouros-ai': { id: 'kouros-ai', spec: { body: { t: 'text', text: { src: 'player', path: 'title' } } } } }).slices.has('player'),
   'needsOf: a part needs what its part needs')
+
+console.log('3i · the brief a model writes a card from')
+const APP_DOCS = Object.fromEntries([['beigeboard', 'discovery'], ['kouros', 'discovery'], ['lazuros', 'docs']].map(([id, f]) => { const m = require(`../../../apps/${id}/backend/${f}.js`); return [id, { datasets: m.DATASETS, capabilities: m.CAPABILITIES }] }))
+const brief = widgetBrief({ docs: APP_DOCS, request: 'books I have not finished' })
+for (const e of BRIEF_EXAMPLES) {
+  ok(validateWidget(e, { published: true }).length === 0 && checkBindings(e, { docs: APP_DOCS }).length === 0, `its example ${e.id} would be accepted`, JSON.stringify([...validateWidget(e, { published: true }), ...checkBindings(e, { docs: APP_DOCS })]))
+}
+const missing = Object.keys(NODES).filter((t) => (NODES[t].kind === 'molecule' || t === 'use') === brief.includes(`\n- ${t}: `))
+ok(!missing.length, 'it lists every node a published card may hold, and none it may not', missing.join())
+const undescribed = Object.entries(APP_DOCS).flatMap(([id, d]) => d.datasets.datasets.filter((x) => x.item?.length && !brief.includes(`- dataset ${x.id} (`)).map((x) => `${id}.${x.id}`))
+ok(!undescribed.length, 'it lists every dataset a card can bind', undescribed.join())
+ok(brief.length < 30000, `it fits in one message (${brief.length} characters)`)
+const pasted = `Here is your card:\n\n\`\`\`json\n${JSON.stringify(BRIEF_EXAMPLES[0])}\n\`\`\`\nIt shows your open tasks.`
+ok(JSON.parse(widgetIn(pasted)).id === BRIEF_EXAMPLES[0].id && JSON.parse(widgetIn(`Sure! ${JSON.stringify(BRIEF_EXAMPLES[1])} Done.`)).id === BRIEF_EXAMPLES[1].id, 'a pasted answer is read with the words around it')
+ok(widgetIn('no json { here') === 'no json { here' && widgetIn('{"id":') === '{"id":', '…and text that holds no card is left as it was')
 
 console.log('4 · the href rule')
 for (const h of ['https://x.test/', '/widgets', 'mailto:a@b.test', '#top']) ok(safeHref(h) === h, `keeps ${JSON.stringify(h)}`)

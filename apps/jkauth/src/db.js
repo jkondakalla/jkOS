@@ -217,21 +217,6 @@ const MIGRATIONS = [
       [bb.api_base, bb.health_path, bb.capabilities_path, bb.datasets_path, 'beigeboard'])
   }],
 
-  // LazurOS joins the registry (was registry:false, internal-gateway-only) for the
-  // Weave refactor: a row makes its capability scopes (lazuros:write) role-gated and
-  // lets the portal hydrate its ai/capabilities/datasets metadata. seedAppRegistry
-  // only runs on fresh DBs, so existing DBs need this one INSERT — pulled from the
-  // single source (registrySeed) so it can't drift from the seed/manifest/nginx. Its
-  // origin is '' (no browsable origin); the launcher skips origin-less rows.
-  ['015_lazuros_registry', () => {
-    const lz = registrySeed().find((r) => r.id === 'lazuros')
-    if (lz && !get('SELECT 1 FROM app_registry WHERE id=?', ['lazuros'])) {
-      run(`INSERT INTO app_registry (id, name, origin, icon_url, allowed_roles, api_base, health_path, capabilities_path, datasets_path, ai)
-           VALUES (?,?,?,?,?,?,?,?,?,?)`,
-        [lz.id, lz.name, lz.origin, lz.icon_url, lz.allowed_roles, lz.api_base, lz.health_path, lz.capabilities_path, lz.datasets_path, lz.ai])
-    }
-  }],
-
   // Multi-user readiness (ARCH-7):
   //  (7.1) Role-scoped published widgets — a published widget def can restrict which
   //  roles may SEE it. NULL / '' means "all roles" (the default, so every existing
@@ -474,6 +459,22 @@ const MIGRATIONS = [
          BEGIN SELECT RAISE(ABORT, 'users: an account is created only by spending an invite'); END`)
     run('CREATE INDEX IF NOT EXISTS idx_invites_used_email ON registration_invites(used_email)')
   }],
+
+  /* 026 — THE AI SWITCH MOVES from `preferences.lazuros` to `preferences.ai`, and an "off"
+   * moves with it. The new key defaults to ON, so without this a deploy turns AI back on for
+   * everyone who had turned it off. Only an explicit `false` is carried: ON is the default,
+   * and an answer already given under the new key wins. The old key stays, so rolling back
+   * finds it. CASE, not AND: SQLite doesn't promise to test json_valid first, and json_type
+   * throws on a blob that isn't JSON. */
+  ['026_ai_switch_moves', () => {
+    run(`UPDATE users
+            SET preferences = json_set(preferences, '$.ai', json('{"enabled":false}')),
+                prefs_version = prefs_version + 1
+          WHERE CASE WHEN json_valid(preferences)
+                     THEN json_type(preferences, '$.lazuros.enabled') IS 'false'
+                          AND json_type(preferences, '$.ai') IS NULL
+                     ELSE 0 END`)
+  }],
 ]
 
 function runMigrations() {
@@ -564,16 +565,20 @@ function sealPlaintextTotpSecrets() {
 function seedAppRegistry() {
   // Integration metadata (api_base/health_path/capabilities_path/datasets_path/
   // activity_path/ai) DERIVES from the single source (@jkos/suite-manifest) — the
-  // same APPS table the Weave manifest and nginx peer config build from, so this
-  // seed can't drift from them (ToDo A2). Seeds fresh DBs here; existing DBs are
-  // backfilled by migrations 012–014 and 019. Edit an app in @jkos/suite-manifest,
-  // not here.
+  // same APPS table the Weave manifest and nginx peer config build from (ToDo A2).
+  // A missing row is inserted; an existing row's metadata is re-derived on every boot,
+  // so a path that moves in the manifest needs no migration here. Its name, origin and
+  // allowed_roles are left as they are: they decide who reaches what, and this must not
+  // undo a change made to them. Edit an app in @jkos/suite-manifest, not here.
   const defaults = registrySeed()
   for (const app of defaults) {
     if (!get('SELECT 1 FROM app_registry WHERE id=?', [app.id])) {
       run(`INSERT INTO app_registry (id, name, origin, icon_url, allowed_roles, api_base, health_path, capabilities_path, datasets_path, activity_path, ai)
            VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
         [app.id, app.name, app.origin, app.icon_url, app.allowed_roles, app.api_base, app.health_path, app.capabilities_path, app.datasets_path, app.activity_path, app.ai])
+    } else {
+      run('UPDATE app_registry SET api_base=?, health_path=?, capabilities_path=?, datasets_path=?, activity_path=?, ai=? WHERE id=?',
+        [app.api_base, app.health_path, app.capabilities_path, app.datasets_path, app.activity_path, app.ai, app.id])
     }
   }
 }

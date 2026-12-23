@@ -50,14 +50,6 @@ const BACKENDS = [
     selfPrefix: 'JKAUTH_',
     orphanDockerfile: null,
   },
-  {
-    app: 'lazuros',
-    srcRoots: ['apps/lazuros/backend'],
-    envExample: 'apps/lazuros/.env.example',
-    composes: ['apps/lazuros/docker-compose.yml'],
-    selfPrefix: 'LAZUROS_',
-    orphanDockerfile: null,
-  },
   /* ⚠️ KourOS's backends were not in this list at all — two whole backends, and the
      probe reported nothing about either. That is the quietest possible failure for a
      coverage probe: a clean report about the apps it happens to know, which reads
@@ -71,6 +63,14 @@ const BACKENDS = [
     envExample: 'apps/kouros/.env.example',
     composes: ['apps/kouros/docker-compose.yml', 'apps/kouros/docker-compose.staging.yml'],
     selfPrefix: 'KOUROS_',
+    orphanDockerfile: null,
+  },
+  {
+    app: 'lazuros',
+    srcRoots: ['apps/lazuros/backend/src', 'apps/lazuros/backend/server.js', 'apps/lazuros/backend/docs.js'],
+    envExample: 'apps/lazuros/.env.example',
+    composes: ['apps/lazuros/docker-compose.yml', 'apps/lazuros/docker-compose.staging.yml'],
+    selfPrefix: 'LAZUROS_',
     orphanDockerfile: null,
   },
 ];

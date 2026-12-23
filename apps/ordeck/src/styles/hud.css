@@ -869,6 +869,7 @@ html.od-v2 ::selection { background: var(--color-accent); color: var(--color-acc
 /* ── Workshop · JSON tab (workshop/JsonTab.tsx) ─────────────────────────── */
 .wj { display: grid; gap: 10px; }
 .wj-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.wj-ask { flex: 1 1 280px; min-width: 0; }
 .wj-hint { font-family: var(--jk-font-mono); font-size: 11px; color: var(--color-ghost); }
 .wj-btn {
   font-family: var(--jk-font-mono); font-size: 11px; letter-spacing: 0.06em; cursor: pointer;
@@ -880,7 +881,8 @@ html.od-v2 ::selection { background: var(--color-accent); color: var(--color-acc
 .wj-body { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .wj-body { grid-template-columns: minmax(0, 1fr); } }
 /* The field primitive (<TextArea>) draws the recess; this only sets it as code. */
-.wj-text { width: 100%; min-height: 60vh; font-family: var(--jk-font-mono); font-size: 12px; line-height: 1.5; tab-size: 2; }
+/* `textarea`: the field's own min-height is as specific as a class. */
+textarea.wj-text { width: 100%; min-height: 60vh; font-family: var(--jk-font-mono); font-size: 12px; line-height: 1.5; tab-size: 2; }
 .wj-problems { font-size: 12px; color: var(--color-muted); }
 .wj-problems ol { margin: 0; padding-left: 18px; display: grid; gap: 10px; }
 .wj-problems code { font-family: var(--jk-font-mono); font-size: 11px; color: var(--color-ink); }

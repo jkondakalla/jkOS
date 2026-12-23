@@ -340,7 +340,7 @@ function checkSource(name, s, path, err, ctx = {}) {
   }
 
   if (s.kind === 'dataset') {
-    if (typeof s.app !== 'string' || !APP_ID.test(s.app)) err(`${path}/app`, 'missing-prop', 'a dataset source names its app by id (e.g. "lazuros")')
+    if (typeof s.app !== 'string' || !APP_ID.test(s.app)) err(`${path}/app`, 'missing-prop', 'a dataset source names its app by id (e.g. "kouros")')
     if (typeof s.dataset !== 'string' || !s.dataset) err(`${path}/dataset`, 'missing-prop', 'a dataset source names the dataset its app declares (e.g. "jobs")')
     if (s.params !== undefined) {
       if (!isObj(s.params)) err(`${path}/params`, 'bad-type', 'params maps a declared filter or path parameter to a value or a binding')

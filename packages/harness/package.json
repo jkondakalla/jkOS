@@ -1,0 +1,14 @@
+{
+  "name": "@jkos/harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The assistant's loop: a model reads and acts in the suite through what each app declares, with the person's own session, and every write waits for their yes. Pure: no React, no network, no credentials — a host hands it those.",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" }
+  },
+  "scripts": {
+    "test": "node test/harness.mjs",
+    "eval": "node test/eval.mjs"
+  }
+}

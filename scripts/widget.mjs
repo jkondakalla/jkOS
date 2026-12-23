@@ -10,6 +10,9 @@
 //                                             draft an ask over a capability the app declares
 //   pnpm widget vocab [<kind> …]               the node vocabulary, read from the manifest: every
 //                                             kind, its props, an example (a kind's name: just that one)
+//   pnpm widget brief [what to show]          the text to give Claude so it can write a card: the
+//                                             vocabulary, the rules and every app's declared data
+//   pnpm widget skill [--out DIR]             the same as a Claude skill (a folder and its .zip)
 //   pnpm widget list                          every widget the suite ships, and where it lives
 //   pnpm widget routes [<app>]                each app's pages: route → page widget (derived from the files)
 //   pnpm widget check [<id|file> …]           validate (all shipped widgets when none named)
@@ -38,9 +41,11 @@ import { shippedWidgets, suiteHosts, declarations, hosts, secondTierContexts, WI
 import { renderWidgets } from './widget/render.mjs';
 import { draftWidget } from './widget/scaffold.mjs';
 import { diffWidgets } from './widget/diff.mjs';
+import { writeSkill } from './widget/skill.mjs';
 
 const { validateWidget: validate, NODES, FRAME, SOURCES, ACTIONS, STATE_TYPES, TONES, isPortable, drawableIn, routeTable } = await import(WIDGETS_URL);
 const { checkBindings } = await import(SEMANTIC_URL);
+const { widgetBrief } = await import(new URL('./brief.js', WIDGETS_URL));
 const CTX = { suiteHosts: suiteHosts() };
 const DECLS = await declarations();
 /* Both tiers: the structure jkAuth checks at publish, then every binding, source and
@@ -143,6 +148,11 @@ if (cmd === 'new') {
     }
   }
   console.log('\n* required');
+} else if (cmd === 'brief') {
+  console.log(widgetBrief({ docs: DECLS.docs, request: names.join(' ') }));
+} else if (cmd === 'skill') {
+  const out = resolve(typeof flags.out === 'string' ? flags.out : join(tmpdir(), 'jkos-widget-skill'));
+  console.log(writeSkill(out, widgetBrief({ docs: DECLS.docs })));
 } else if (cmd === 'diff') {
   const out = resolve(typeof flags.out === 'string' ? flags.out : join(tmpdir(), 'jkos-widget-diff'));
   const r = diffWidgets({ against: typeof flags.against === 'string' ? flags.against : 'HEAD', ids: names, out });

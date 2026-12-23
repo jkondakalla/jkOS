@@ -11,6 +11,7 @@
  * a stale or broken doc.
  */
 import { checkDocShape } from '../../../weave/src/shared/docShape.js';
+import { isGated } from '../live.mjs';
 
 /** One doc surface (capabilities|datasets): map the fetched record → findings. */
 function inspect(id, listKey, rec, live) {
@@ -23,7 +24,7 @@ function inspect(id, listKey, rec, live) {
   if (rec.status === 404 || rec.status >= 500) {
     return [{ level: 'drift', msg: `'${id}' ${listKey}: ${rec.status} through the edge — advertised but not served`, where }];
   }
-  if (rec.status === 401 || rec.status === 403) {
+  if (isGated(rec, live)) {
     return [{ level: 'info', msg: `'${id}' ${listKey}: ${rec.status} — gated at the edge; supply a token to validate the served doc`, where }];
   }
   if (rec.status !== 200 || !rec.body || typeof rec.body !== 'object') {

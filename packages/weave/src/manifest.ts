@@ -48,7 +48,7 @@ export interface SuiteApp {
   /** Edge-proxied path returning the app's ActivityDoc (what the user DID here);
    *  absent = this app keeps no per-user record. XC-2 / D6. */
   activityPath?: string;
-  /** Gated behind the suite-wide LazurOS kill switch. */
+  /** Gated behind the suite-wide AI kill switch. */
   ai?: boolean;
 }
 
@@ -56,9 +56,8 @@ export interface SuiteApp {
  * The static fallback, DERIVED from the single source (`@jkos/suite-manifest`) so it
  * can't drift from the registry seed / nginx peers (ToDo A2). Insertion order is the
  * systems-panel probe order. Ids match the canonical jkAuth `app_registry` ids (so
- * registry rows merge over these by id) — note the auth app is keyed `auth`. `lazuros`
- * has no registry row (internal AI gateway) so it's static-only; the registry
- * enriches/overrides the rest at runtime.
+ * registry rows merge over these by id) — note the auth app is keyed `auth`. The registry
+ * enriches/overrides these at runtime.
  *
  * Auth's `origin` is the one field NOT taken from the manifest: it's overridden with
  * the env-configurable `AUTH_URL` (so a dev proxy / staging can repoint sign-in).

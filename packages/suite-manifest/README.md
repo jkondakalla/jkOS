@@ -29,10 +29,8 @@ the registry deliberately never stores.
 
 ## Overrides
 
-An app whose edge paths cannot derive from its id pins `apiBase`/`healthPath`:
-
-- **`lazuros`** — host-network AI gateway with bespoke `/api/lazuros/health`
-  (`registry: false`, `kind: 'lazuros'`).
+An app whose edge paths cannot derive from its id pins `apiBase`/`healthPath`.
+No app uses an override today.
 
 ## Adding an app
 

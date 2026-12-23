@@ -32,13 +32,22 @@ async function get(url, { timeoutMs = DEFAULT_TIMEOUT_MS, headers } = {}) {
     const text = await res.text();
     let body = text;
     try { body = JSON.parse(text); } catch { /* keep raw text */ }
-    return { ok: res.ok, status: res.status, body };
+    // A gate that sends a browser to sign in answers 302, not 401. `signIn` marks it, so a
+    // probe can tell "gated" from "serving the wrong thing".
+    const to = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+    const signIn = Boolean(to) && new URL(to, url).pathname === '/auth/login';
+    return { ok: res.ok, status: res.status, body, signIn };
   } catch (e) {
     return { ok: false, status: 0, error: String(e?.message || e) };
   } finally {
     clearTimeout(timer);
   }
 }
+
+/** Refused for want of credentials: a 401/403, or a redirect to sign in when no token was
+ *  sent. Sent WITH one, that redirect means the token was not accepted, which is a finding. */
+export const isGated = (rec, live) =>
+  rec.status === 401 || rec.status === 403 || (rec.signIn === true && !live.authenticated);
 
 /**
  * Build the live model: the static topology + a `model.live` block of edge facts.

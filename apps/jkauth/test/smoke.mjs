@@ -180,10 +180,10 @@ async function run() {
   console.log('A · me / profile / preferences-merge');
   r = await A.req('GET', '/auth/me'); j = await r.json().catch(() => ({}));
   ok('GET /auth/me 200', r.status === 200 && j.user?.email === 'a@jkos.net');
-  await A.req('PATCH', '/auth/profile', { json: { preferences: { lazuros: { enabled: false } } } });
+  await A.req('PATCH', '/auth/profile', { json: { preferences: { ai: { enabled: false } } } });
   await A.req('PATCH', '/auth/profile', { json: { preferences: { scheme: 'forest' } } });
   r = await A.req('GET', '/auth/profile'); j = await r.json().catch(() => ({}));
-  ok('preferences deep-merge', j.preferences?.lazuros?.enabled === false && j.preferences?.scheme === 'forest', JSON.stringify(j.preferences));
+  ok('preferences deep-merge', j.preferences?.ai?.enabled === false && j.preferences?.scheme === 'forest', JSON.stringify(j.preferences));
   await A.req('PATCH', '/auth/profile', { json: { name: 'Alice Cooper' } });
   r = await A.req('GET', '/auth/me'); j = await r.json().catch(() => ({}));
   ok('name updated', j.user?.name === 'Alice Cooper');

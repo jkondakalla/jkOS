@@ -147,6 +147,8 @@ const ALIGN = ['flex-start', 'flex-end', 'center', 'baseline', 'stretch', 'start
  *   oneOf      groups of props of which exactly one is given (a control's field | state)
  *   events     what `on` may name: event → what it means, and what its actions read
  *   reads      the host slice(s) a molecule reads straight from scope (no binding says so)
+ *   apps       the apps a molecule's own code calls (no command in the tree says so) — what
+ *              makes a card holding it AI-backed
  *   host       which host draws a molecule (ORDECK's when absent) — its implementation is
  *              that host's code, so a host is typed to draw exactly its own
  *   eventScope what an event's actions read besides the node's scope: event → { name → fields }
@@ -379,6 +381,11 @@ export const NODES = {
     props: {}, placement: { root: true }, reads: ['items', 'todayIso'],
     example: { t: 'week' },
   },
+  assistant: {
+    kind: 'molecule', label: 'Assistant', hint: 'ask, and it reads and changes your apps, one confirmed step at a time (LazurOS)',
+    props: {}, placement: { root: true }, apps: ['lazuros'],
+    example: { t: 'assistant' },
+  },
   pulsarmap: {
     kind: 'molecule', label: 'Pulsarmap', hint: "the playing track's spectrogram as ridgelines, revealed as it plays (KourOS)",
     props: {
@@ -529,7 +536,7 @@ export const NODES = {
       answer: { type: 'binding', result: true, doc: 'what to show from $result when it is done (default $result.response)' },
     },
     placement: { form: 'outside' },
-    example: { t: 'ask', cmd: { app: 'lazuros', capability: 'query' }, placeholder: 'Ask…' },
+    example: { t: 'ask', cmd: { app: 'beigeboard', capability: 'createItem' }, field: 'title', placeholder: 'Ask…' },
   },
 
   form: {

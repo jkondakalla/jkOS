@@ -17,12 +17,10 @@ export interface EffectsPreferences {
   artifacts:     boolean;
 }
 
-/** The suite-wide AI kill switch, and nothing else. LazurOS is reached at one fixed
- *  edge path (/api/lazuros) and picks its own model per tier from the deployment's
- *  mounted deployment.json — so there is no per-user gateway URL or model to set.
- *  Owned by the jkAuth portal; every other app only READS `enabled`. */
-export interface LazurPreferences {
-  enabled: boolean;   // false hides all LazurOS UI, suite-wide
+/** The suite-wide AI kill switch, and nothing else. Owned by the jkAuth portal;
+ *  every other app only READS `enabled`. */
+export interface AiPreferences {
+  enabled: boolean;   // false hides all AI UI, suite-wide
 }
 
 /** A reference to something surfaced on the ORDECK HUD (a pin, or the focus).
@@ -48,11 +46,11 @@ export type HudFocus = HudRef;
  *  ⚠️ XC-5: the convention, stated because there wasn't one and the blob was
  *  accreting flat keys from whichever app got there first.
  *
- *    · SUITE-WIDE settings sit at the TOP LEVEL: `theme`, `effects`, `timezone`.
+ *    · SUITE-WIDE settings sit at the TOP LEVEL: `theme`, `effects`, `ai`, `timezone`.
  *      These mean the same thing to every app, and an app that reads one is
  *      reading a shared fact rather than reaching into a neighbour.
- *    · APP-OWNED settings live under a key equal to the APP ID: `lazuros`
- *      already does this correctly. The app owns and validates its own shape;
+ *    · APP-OWNED settings live under a key equal to the APP ID (`ordeck`).
+ *      The app owns and validates its own shape;
  *      nothing else may write it.
  *
  *  ⚠️ `hud`, `hudPins` and `hudFocus` were ORDECK's and predated the rule. They now
@@ -69,13 +67,14 @@ export interface UserPreferences {
   // ── suite-wide ────────────────────────────────────────────────────────────
   theme?:   JkOSTheme;
   effects?: EffectsPreferences;
+  /** The suite-wide AI kill switch (set in the jkAuth portal). */
+  ai?: AiPreferences;
   /** IANA zone (e.g. 'America/Chicago'). The suite's one answer to WHERE the
    *  user is: it overrides the browser's zone in the `X-JKOS-TZ` header that
    *  `callerDay` in `@jkos/weave/server` reads. */
   timezone?: string;
 
   // ── app-owned, keyed by app id ────────────────────────────────────────────
-  lazuros?: LazurPreferences;
   /** ORDECK's slice — the HUD layout document, the shelf pins and the focus
    *  singleton. App-owned, under a key equal to the APP ID, per the convention
    *  above. Opaque from the suite's perspective: ORDECK owns and validates its own

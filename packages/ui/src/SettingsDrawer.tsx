@@ -15,10 +15,9 @@ import { Field, Slider } from './primitives';
    Types are declared structurally here so @jkos/ui stays decoupled from
    auth-client; the field names are the canonical preferences contract.
 
-   There is deliberately no AI section: LazurOS has no per-user settings (one fixed
-   edge path, models chosen per tier from the deployment config), and its one knob —
-   the suite-wide kill switch — is owned by the jkAuth portal. Apps only READ
-   `lazuros.enabled` to hide their own AI surfaces.
+   There is deliberately no AI section: the one AI knob — the suite-wide kill
+   switch — is owned by the jkAuth portal. Apps only READ `ai.enabled` to hide
+   their own AI surfaces.
    App-specific settings (e.g. ORDECK weather) are passed via `extra`.
    ───────────────────────────────────────────────────────────────────────────── */
 

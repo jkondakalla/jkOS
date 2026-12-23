@@ -270,7 +270,7 @@ try {
   //     ⚠️ The old guard read `typ === 'service' || sub.startsWith('svc:')` and
   //     skipped. applyDelegation rewrites `sub` to the acting HUMAN but leaves
   //     typ:'service' on purpose — so a delegated token is a service token acting
-  //     for a person, and the guard saw only the first half. LazurOS writing back on
+  //     for a person, and the guard saw only the first half. An AI app writing back on
   //     a user's behalf therefore never rolled that user's horizon.
   //     ⚠️ Verified through the DELEGATED response ITSELF, never through a
   //     follow-up unfiltered read as A — that read would roll the horizon under the

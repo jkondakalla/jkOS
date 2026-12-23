@@ -1,0 +1,8 @@
+/* What only the server app has: the suite's shell around the views, the watcher and the record. */
+.ex-shell { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); } .ex-shell > .app { height: auto; min-height: 0; }
+.jk-shell-wordmark i { color: var(--color-accent); } .veil-note { display: grid; place-items: center; height: 100dvh; }
+.camera img { width: 100%; height: 100%; object-fit: fill; display: block; }
+.spot { position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); width: calc(var(--w) * 100%); height: calc(var(--h) * 100%); border: 2px solid var(--color-danger); border-radius: var(--jk-radius-sm); pointer-events: none; }
+.watcher.alarmed { border-color: var(--color-danger); }
+.record .rows li { min-height: 48px; } .record .what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .record .alarm .what { color: var(--color-danger); font-weight: 600; } .record a { color: var(--color-secondary); }
+@media (max-width: 640px) { .page { padding: 14px; } .printer { gap: 16px; } .top { padding: 8px 14px; gap: 10px; } .top nav button { padding: 7px 10px; } .heat { grid-template-columns: 50px 60px minmax(0, 1fr) auto auto; } .heat .hint { display: none; } .record .rows li { flex-wrap: wrap; padding: 8px 0; gap: 2px 12px; } .record .what { flex: 1 1 100%; order: -1; } }

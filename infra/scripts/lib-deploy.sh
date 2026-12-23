@@ -108,7 +108,7 @@ verify_containers() {
 # ever sees it. standalone-nginx fronts BOTH prod and staging, so a config that
 # fails to load there is a total outage. Variable-form upstreams (resolver
 # 127.0.0.11) are not resolved by `nginx -t`; the one literal upstream
-# (host.docker.internal, for LazurOS) needs the host-gateway alias to resolve.
+# (host.docker.internal, if any) needs the host-gateway alias to resolve.
 validate_nginx() {
   log "=== Validating new nginx config ==="
   # Mount standalone.conf as the main config, then EVERY file it `include`s that

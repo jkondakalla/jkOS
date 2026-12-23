@@ -48,8 +48,7 @@ const OUT_APPS_STAGING = join(DIR, 'apps-generated-staging.conf')
 // `health`/`apiPrefix` are computed from each app's id (so they mirror the registry
 // health_path/api_base by construction); `upstream` is the docker address (the one
 // infra fact the source stores). Staging derives its upstream by prefixing `staging-`
-// (set once, in stagingUpstream). LazurOS (`kind:'lazuros'`) is the host-network special
-// case rendered by lazurosBlock; its health/apiPrefix are skipped in the loops below.
+// (set once, in stagingUpstream).
 const PEERS = peers()
 
 // Staging container names are the prod name with a `staging-` prefix (the convention
@@ -57,8 +56,8 @@ const PEERS = peers()
 const stagingUpstream = (upstream) => `staging-${upstream}`
 
 // The admin gate every staging location carries (staging is a single admin-only
-// origin). LazurOS has no @staging_unavailable (it's the host gateway, not a
-// compose service), so its gate omits the 502/503/504 line.
+// origin). GATE_UNAVAIL adds the 502/503/504 line for compose services; GATE alone
+// suits a host-network upstream with no @staging_unavailable.
 const GATE = [
   'auth_request /_auth_admin_check;',
   'error_page 401 = @staging_unauthorized;',
@@ -101,42 +100,6 @@ const HEADER_STAGING = `# weave-proxy-staging.conf — the same-origin peer-prox
 #   node infra/nginx/gen-nginx-weave.mjs --check    # CI: assert they're in sync
 # Adding a peer = one row in the script, then RESTART nginx (NOT reload — bind-mount).`
 
-function lazurosBlock(staging) {
-  return `# LazurOS AI gateway — host network (WoL broadcast), reached via the host gateway.
-# Prefix PRESERVED (no trailing slash on proxy_pass): unlike the other peers, the State
-# node registers its routes at their full edge paths — /api/lazuros/health, and the
-# capability paths declared in backend/docs.js — so the path a capability doc ADVERTISES
-# is the path the server actually serves. Stripping here would 404 every one of them.
-# Buffering off + long read timeout for streamed NDJSON tokens.
-location /api/lazuros/ {
-${gateBlock(GATE, staging)}    proxy_pass         http://host.docker.internal:8080;
-    proxy_http_version 1.1;
-    proxy_buffering    off;
-    proxy_read_timeout 600s;
-    proxy_set_header   Host              $host;
-    proxy_set_header   X-Real-IP         $remote_addr;
-    proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header   X-Forwarded-Proto $scheme;
-}`
-}
-
-// The LazurOS test console — STAGING ONLY, and deliberately so: it is the surface for
-// exercising the gateway (submit a capability, watch the job walk its states) before any
-// app depends on it. Pretty path -> the console the State node serves under its own API
-// prefix. Prod gets no /LazurOS: nothing in prod should be driving the gateway by hand.
-function lazurosConsoleBlock() {
-  return `# LazurOS test console (staging only) — https://staging.jkos.net/LazurOS
-location = /LazurOS { return 302 /LazurOS/; }
-location /LazurOS/ {
-${gateBlock(GATE, true)}    proxy_pass         http://host.docker.internal:8080/api/lazuros/console/;
-    proxy_http_version 1.1;
-    proxy_set_header   Host              $host;
-    proxy_set_header   X-Real-IP         $remote_addr;
-    proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header   X-Forwarded-Proto $scheme;
-}`
-}
-
 function healthBlock(p, staging) {
   const upstream = staging ? stagingUpstream(p.upstream) : p.upstream
   return `location = ${p.health} {
@@ -164,13 +127,9 @@ ${gateBlock(GATE_UNAVAIL, staging)}    set $hud http://${upstream};
 function build(staging) {
   const blocks = []
   // health probes first (one per peer that has one), then api prefixes — matches
-  // the original portal ordering; lazuros leads (special-cased).
-  for (const p of PEERS) if (p.kind === 'lazuros') {
-    blocks.push(lazurosBlock(staging))
-    if (staging) blocks.push(lazurosConsoleBlock())
-  }
-  for (const p of PEERS) if (p.health && p.kind !== 'lazuros') blocks.push(healthBlock(p, staging))
-  for (const p of PEERS) if (p.apiPrefix && p.kind !== 'lazuros') blocks.push(apiBlock(p, staging))
+  // the original portal ordering.
+  for (const p of PEERS) if (p.health) blocks.push(healthBlock(p, staging))
+  for (const p of PEERS) if (p.apiPrefix) blocks.push(apiBlock(p, staging))
   const header = staging ? HEADER_STAGING : HEADER
   return `${header}\n# >>> GENERATED REGION <<<\n\n${blocks.join('\n')}\n# >>> END GENERATED REGION <<<\n`
 }

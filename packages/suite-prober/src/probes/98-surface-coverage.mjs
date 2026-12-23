@@ -134,9 +134,8 @@ export function pathMatches(routePath, declaredPath) {
 // declaring them would be noise in every app's doc.
 const INFRA = [/^\/health/, /^\/api\/(capabilities|datasets)$/, /^\/(capabilities|datasets)$/];
 
-// A declared path is `/items`; the route is mounted as `/api/items`. Strip `/api`, and `/api/<this app's own id>` — LazurOS really does mount its
-// id (its edge paths are bespoke: `/api/lazuros/health`), while the others serve
-// bare paths behind an nginx that strips the prefix.
+// A declared path is `/items`; the route is mounted as `/api/items`. Strip `/api`, and `/api/<this app's own id>` — an app with a ROUTE_PREFIX mounts its
+// id, while the others serve bare paths behind an nginx that strips the prefix.
 //
 // ⚠️ It must be the app's OWN id, never "whatever the first segment is". The
 // general form combined with `:param` wildcarding matched EVERYTHING:

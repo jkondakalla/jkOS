@@ -4,8 +4,9 @@
  * The widget renderer is @jkos/widget-render; ORDECK is one app that hosts it. What
  * ORDECK hands it (a WidgetHost) is this file: the HUD's slices — clock, weather,
  * systems, today, cal, items, notifications, focus, pinned, origins… each declared,
- * field by field, in ./slices.ts — and the four kinds only ORDECK can draw, because each
- * reads one of those slices: the month calendar, the weather card, Focus and the Week.
+ * field by field, in ./slices.ts — and the five kinds only ORDECK can draw, because each
+ * reads one of those slices or runs in this page: the month calendar, the weather card,
+ * Focus, the Week and the assistant.
  * Everything else a card is (its frame, sources, states, bindings, patterns, commands)
  * is the renderer's.
  */
@@ -29,6 +30,7 @@ import {
 import { clearHudFocus } from '../lib/shelf';
 import { HUD_ACTIONS } from './slices';
 import { WIDGETS } from './catalog';
+import { AssistantBody } from './Assistant';
 import './molecules.css';
 
 /** Every slice a widget on the HUD can read by name. RoomHUD assembles this once from its
@@ -52,7 +54,7 @@ export interface WidgetCtx {
   /** Each app's browsable origin, from the directory the page hydrated — so a card links
    *  to the app on THIS deployment (a literal URL in a widget file would be prod's). */
   origins: Record<AppId, string>;
-  /** The suite-wide LazurOS kill switch (profile → AI). Off, a widget that binds an AI
+  /** The suite-wide AI kill switch (profile → AI). Off, a widget that binds an AI
    *  app does not render — or read, or run anything. */
   aiEnabled: boolean;
 }
@@ -237,6 +239,7 @@ const KINDS: { readonly [K in import('@jkos/widget-render').HostKindsOf['ordeck'
   // Focus and Week were the `component` escape hatch — bespoke cards nothing could
   // edit or keep as a file. They are molecules now, declared in the manifest.
   focus: ({ scope }) => <FocusBody focus={scope.focus as FocusState} />,
+  assistant: AssistantBody,
   week: ({ scope }) => <WeekBody items={scope.items as CalendarItem[]} todayIso={String(scope.todayIso ?? '')} />,
 };
 

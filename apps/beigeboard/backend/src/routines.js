@@ -660,7 +660,7 @@ const materializeRoutines = db.transaction((userId, today) => {
        the declaration tells it to — `?kind=task`, `?due_date=…`, `?since=…` — was
        the one caller guaranteed never to roll the horizon.
      · every service token. Including a DELEGATED one: applyDelegation rewrites
-       `sub` to the acting human but deliberately leaves `typ:'service'`, so LazurOS
+       `sub` to the acting human but deliberately leaves `typ:'service'`, so an AI app
        writing back on a user's behalf skipped their reconcile entirely.
      · ORDECK's dashboard poll was therefore the ONLY thing reliably firing it —
        and narrowing that poll to the filters it should have been using all along

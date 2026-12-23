@@ -7,7 +7,6 @@
 //   · kouros  `history`       — item_ref, started_at, ms_played, completed
 //   · kouros  `book_history`  — item_ref, started_at, ms_played, completed
 //   · beigeboard `items` — started_at / completed_at, two columns on a wide table
-//   · lazuros `jobs`     — capability, status, created_at, updated_at
 //
 // ⚠️ The first two are FIELD-FOR-FIELD IDENTICAL and were invented independently,
 // months apart, by people solving the same problem without a word for it. That is
@@ -82,7 +81,7 @@ export const ACTIVITY_DEFAULT_LIMIT = PAGE_DEFAULT
  *   completed did it finish. Tri-state on purpose, and `null` is a real answer
  *             rather than a missing one: it means "unknown here" — either this kind
  *             of act has no notion of finishing (BeigeBoard's `start`), or it has
- *             not finished YET (a LazurOS job still queued). Both are different from
+ *             not finished YET (a job still queued). Both are different from
  *             `false`, which asserts that it ran and did not complete.
  */
 

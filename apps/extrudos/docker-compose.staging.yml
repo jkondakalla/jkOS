@@ -1,0 +1,37 @@
+name: jkos-staging-extrudos
+services:
+  extrudos-app:
+    build:
+      context: ../..
+      dockerfile: apps/extrudos/Dockerfile
+      args:
+        VITE_BASE: /extrudos/
+        # Origin only — the auth client appends /auth/... itself. A /auth suffix here
+        # yields broken /auth/auth/login URLs.
+        VITE_JKOS_AUTH_URL: https://staging.jkos.net
+        VITE_API_URL: /extrudos
+    container_name: staging-extrudos-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3013"
+      DB_PATH: /data/extrudos.db
+      STATIC_DIR: /app/dist
+      # Only tokens minted for this app are accepted (AC-5).
+      JKOS_APP_ID: extrudos
+      JKOS_AUTH_URL: https://staging.jkos.net
+      SHELL_URL: https://staging.jkos.net
+      JKOS_COOKIE_SUFFIX: "_staging"
+      JKOS_AUTH_ISSUER: "jkos-auth-staging"
+    volumes:
+      - ${EXTRUDOS_DATA_PATH:-/mnt/Luna/Backends/Staging/extrudos-data}:/data
+    # The detector is the only heavy part; it must not starve Plex or the rest of the suite.
+    cpus: 2
+    mem_limit: 1536m
+    networks:
+      - nginx-staging-proxy
+
+networks:
+  nginx-staging-proxy:
+    external: true
+    name: nginx-staging-proxy

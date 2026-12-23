@@ -36,7 +36,7 @@ export const EVENT_SOURCE = 'event'
  *
  * A binding used to be able to POINT at a value and nothing else, so every derived
  * value had to be computed in code before a widget could show it: the HUD slices
- * pre-bake `timeLabel`, `tone`, `progressLabel` in TypeScript, and LazurOS's jobs
+ * pre-bake `timeLabel`, `tone`, `progressLabel` in TypeScript, and a jobs
  * widget could not colour a row by status at all (a status is 'DONE', not a tone) nor
  * show a timestamp as anything but the raw ISO string. Three derivations cover it:
  *

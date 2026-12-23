@@ -286,24 +286,21 @@ export function viewSystems(rows: SysRow[]): SystemsState {
   return { rows, up, total: rows.length, summary: `${up} / ${rows.length} UP` };
 }
 
-// The probe set comes from the app manifest; aiEnabled drops the LazurOS row so
-// the suite-wide kill switch leaves no "lazuros" mention in the systems panel.
+// The probe set comes from the app manifest; aiEnabled drops the AI apps' rows so
+// the suite-wide kill switch leaves no AI app in the systems panel.
 // `suite` is the hydrated registry map (from useSuiteApps) — passing it makes the
 // probe set reactive, so an app added to the registry shows up here without a
 // portal code change. Omitted → the current live-or-static manifest.
 /** An up-but-degraded reason from a health payload, or null for plain healthy.
  *
  *  The uniform health response is `{ status, service, ...details() }`, so an app
- *  reports its own degradation by adding a field. Two shapes are understood: a
- *  generic `degraded` (a string reason, or true), and LazurOS's `compute_online:
- *  false` — kept because it is the shape LazurOS emits today, named here once
- *  rather than branched on at the call site. A new app opts in by emitting
+ *  reports its own degradation by adding a field: a
+ *  `degraded` (a string reason, or true). A new app opts in by emitting
  *  `degraded`, with no change to this file. */
 function degradedReason(body: any): string | null {
   if (!body || typeof body !== 'object') return null;
   if (typeof body.degraded === 'string' && body.degraded) return body.degraded;
   if (body.degraded === true) return 'degraded';
-  if (body.compute_online === false) return 'gpu asleep';
   return null;
 }
 
@@ -315,11 +312,7 @@ export function useSystems(aiEnabled = true, suite?: Record<string, SuiteApp>): 
       const r = await probe(a.healthPath!);
       if (!r.ok) return sysRow(a.id, 'down', 'down');
       // WV-6: read the degradation from the health BODY, never from the app id.
-      // This was `if (a.id === 'lazuros')` — inside a loop whose own comment two
-      // lines up promises that an app added to the registry shows up here
-      // "without a portal code change". It did show up; it just could not report
-      // anything but up/down, because the one app that says more about itself was
-      // special-cased by name. The health contract already carries whatever an
+      // Never branch on the app id here: the health contract already carries whatever an
       // app's details() adds, so any app can say it is up-but-degraded and this
       // renders it.
       const degraded = degradedReason(r.body);
@@ -808,8 +801,8 @@ export interface HudApp { id: string; name: string; origin: string }
 
 /** The launcher's apps, derived from the suite directory the page already hydrates
  *  (useSuiteApps) — this used to be a second, independent GET /auth/apps. Only apps
- *  with a browsable origin are launchable: LazurOS, an internal gateway, has none
- *  (its registry origin is '') and used to list as a link to the current page. */
+ *  with a browsable origin are launchable: an internal gateway has none
+ *  (its registry origin is '') and would list as a link to the current page. */
 export function launchableApps(suite: Record<string, SuiteApp>): HudApp[] {
   return Object.values(suite)
     .filter((a): a is SuiteApp & { origin: string } => !!a.origin)

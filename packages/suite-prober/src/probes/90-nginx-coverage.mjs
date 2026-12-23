@@ -42,8 +42,7 @@ function edgePrefixFor(conf, apiBase) {
 /** Does this app's backend serve its routes at their FULL edge paths?
  *  Declared paths are relative to apiBase for every app (checkDocShape refuses one
  *  that repeats the edge prefix), so they no longer say how the route table is
- *  mounted. The app says it instead: a docs module exporting ROUTE_PREFIX (LazurOS —
- *  its server mounts every declared path under it) serves full paths; one without it
+ *  mounted. The app says it instead: a docs module exporting ROUTE_PREFIX (its server mounts every declared path under it) serves full paths; one without it
  *  (BeigeBoard, KourOS) serves bare ones. Only the first may have nginx preserve the
  *  prefix. null = a scraped doc, nothing to infer from. */
 function declaresPrefixedPaths(app, apiBase) {
@@ -85,8 +84,8 @@ export default {
         // app's own route table expect it stripped? A `proxy_pass` ending in '/' (or any
         // path) replaces the matched prefix; a bare host:port preserves it. Get this
         // backwards and every route 404s at the edge while passing every local test —
-        // which is exactly what happened to LazurOS (its Express routes carry the full
-        // /api/lazuros prefix, but the block stripped it, so nothing it advertised was
+        // which is exactly what happened to the old AI gateway (its Express routes carried the
+        // full /api/<id> prefix, but the block stripped it, so nothing it advertised was
         // reachable). Neither source is wrong alone; only together are they a bug.
         const edge = conf ? edgePrefixFor(conf, apiBase) : null;
         const prefixed = declaresPrefixedPaths(app, apiBase);

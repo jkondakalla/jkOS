@@ -21,13 +21,7 @@ export default defineConfig({
       },
       // Dev proxy: routes data APIs → their respective services.
       // BeigeBoard needs prefix stripping (its routes are /api/items, not
-      // /api/beigeboard/items). LazurOS does NOT: the State node registers its routes
-      // at their full edge paths (/api/lazuros/health, /api/lazuros/<capability>), so
-      // the prefix must survive — mirroring the nginx block, which also preserves it.
-      '/api/lazuros': {
-        target:      'http://localhost:8080',
-        changeOrigin: true,
-      },
+      // /api/beigeboard/items).
       '/api/beigeboard': {
         target:      'http://localhost:3001',
         changeOrigin: true,

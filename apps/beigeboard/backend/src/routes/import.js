@@ -158,7 +158,7 @@ router.post('/api/import', (req, res) => {
     /* The idempotency key is read, then REMOVED, before anything looks at the shape.
        ⚠️ Left in, it changes what the document means: `{ title, idempotency_key }` is
        the single-item form, and the key would ride into that item as an "ignored
-       unknown field" warning on every write-back LazurOS makes. It is a property of
+       unknown field" warning on every write-back an AI app makes. It is a property of
        the REQUEST, not of any item in it. */
     const keyErr = idempotencyKeyError(doc);   // present but unusable → refused, never a silent no-dedup
     if (keyErr) return res.status(400).json({ ok: false, error: keyErr, code: 'VALIDATION' });
@@ -212,7 +212,7 @@ router.post('/api/import', (req, res) => {
       for (const c of plan.childrenOf[i]) insertNode(c, r.lastInsertRowid);
     };
 
-    /* ⭐ DEDUP AT THE WRITE DOOR (WEAVE.md §3.4). This is the door LazurOS's write-back
+    /* ⭐ DEDUP AT THE WRITE DOOR (WEAVE.md §3.4). This is the door an AI job's write-back
        commits a parsed task or a broken-down goal through, and a job can legitimately
        finish TWICE: the reaper requeues one that ran past its timeout while the first
        worker is still going, and both then post DONE. Without this each DONE imported

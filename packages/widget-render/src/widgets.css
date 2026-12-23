@@ -567,6 +567,41 @@ a.hud-card:hover { box-shadow: var(--hub-shadow-lifted); transform: translateY(-
   .hud-dot.pulse { animation: none; }
 }
 
+/* A conversation (chat.tsx): one that scrolls, with what is asked of you pinned under it. */
+.hud-w-chat { padding: 14px; display: flex; flex-direction: column; gap: 10px; height: 100%; }
+.hud-chat-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.hud-chat-line { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hud-chat-line.is-you {
+  align-self: flex-end; max-width: 88%; padding: 6px 10px; color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent); border-radius: var(--jk-radius-soft);
+}
+.hud-chat-line.is-it { font-family: var(--jk-font-serif); }
+.hud-chat-line.is-step { font-family: var(--jk-font-mono); font-size: 10.5px; color: var(--color-faint); }
+.hud-chat-line.is-done { font-family: var(--jk-font-mono); font-size: 11px; color: var(--color-ok); }
+.hud-chat-line.is-error { color: color-mix(in srgb, var(--color-danger) 75%, var(--color-faint)); }
+.hud-chat-idea {
+  padding: 7px 10px; text-align: left; cursor: pointer; font: inherit; font-size: 13px; color: var(--color-muted);
+  background: transparent; border: 1px solid var(--color-line); border-radius: var(--jk-radius-soft);
+}
+.hud-chat-idea:hover { color: var(--color-ink); border-color: var(--color-accent); }
+.hud-chat-ask {
+  align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 55%, transparent); border-radius: var(--jk-radius-soft);
+}
+.hud-chat-what { font-family: var(--jk-font-mono); font-size: 11px; color: var(--color-muted); }
+.hud-chat-subject { font-family: var(--jk-font-serif); font-size: 16px; color: var(--color-ink); overflow-wrap: anywhere; }
+.hud-chat-ask dl { margin: 0; display: grid; gap: 4px; }
+.hud-chat-ask dl > div { display: flex; gap: 10px; font-size: 13px; }
+.hud-chat-ask dt { flex: 0 0 34%; color: var(--color-faint); }
+.hud-chat-ask dd { margin: 0; min-width: 0; color: var(--color-ink); overflow-wrap: anywhere; }
+.hud-chat-row { display: flex; gap: 8px; }
+.hud-chat-foot {
+  padding: 2px 0; cursor: pointer; background: transparent; border: 0;
+  font-family: var(--jk-font-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--color-faint);
+}
+.hud-chat-foot[aria-pressed='true'] { color: var(--color-warn); }
+.hud-chat-foot:last-child:not(:first-child) { margin-left: auto; }
+
 /* ── Pages ─────────────────────────────────────────────────────────────────
  * A page (a widget with a `route`) is a screen, and a screen scrolls: a stack in it keeps
  * every child at its own height instead of shrinking them to fit (which is what a card,

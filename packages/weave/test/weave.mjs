@@ -54,7 +54,7 @@ ok('non-numeric version rejected', !!checkDocShape({ app: 'x', version: '1', dat
 ok('non-array list rejected', !!checkDocShape({ app: 'x', version: 1, datasets: {} }, 'datasets'))
 ok('entry without string id rejected', !!checkDocShape({ app: 'x', version: 1, datasets: [{ name: 'no-id' }] }, 'datasets'))
 // Paths are relative to apiBase — consumers build `${apiBase}${path}`, so a declared
-// '/api/lazuros/query' became '/api/lazuros/api/lazuros/query' at the edge.
+// '/api/x/query' became '/api/x/api/x/query' at the edge.
 ok('relative entry path passes', checkDocShape({ app: 'x', version: 1, capabilities: [{ id: 'a', method: 'POST', path: '/items/:id' }] }, 'capabilities') === null)
 ok('entry path repeating the edge prefix rejected', /edge prefix/.test(checkDocShape({ app: 'x', version: 1, capabilities: [{ id: 'a', method: 'POST', path: '/api/x/a' }] }, 'capabilities') || ''))
 ok('entry path without a leading slash rejected', !!checkDocShape({ app: 'x', version: 1, datasets: [{ id: 'd', path: 'items' }] }, 'datasets'))
@@ -176,7 +176,7 @@ console.log('6 · weaveAuth refuses to start in production without an audience')
   ok('no JKOS_APP_ID and no appId in production → exit 1, naming the missing audience',
     bare.status === 1 && /JKOS_APP_ID/.test(bare.stderr) && !/BOOTED/.test(bare.stdout), `(status ${bare.status})`)
   ok('…JKOS_APP_ID set → boots', /BOOTED/.test(boot({ JKOS_APP_ID: 'kouros' }).stdout))
-  ok('…an appId passed in code → boots (LazurOS\'s route)', /BOOTED/.test(boot({}, "{ appId: 'lazuros' }").stdout))
+  ok('…an appId passed in code → boots', /BOOTED/.test(boot({}, "{ appId: 'beigeboard' }").stdout))
 }
 
 console.log(`\nPASS: ${pass} passed, 0 failed`)

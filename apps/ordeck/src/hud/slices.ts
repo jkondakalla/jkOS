@@ -64,7 +64,7 @@ const WEATHER: Fields<WeatherState> = {
   icon: s('An icon name'), descLine: s('"Partly cloudy · feels 74°"'), hiLabel: s('"H 78°"'), loLabel: s('"L 55°"'),
 };
 const SYS_ROW: Fields<SysRow> = {
-  name: s(), status: { type: 'enum', enum: ['up', 'down', 'warn', 'probing'] }, detail: s('"12 ms" | "gpu asleep"'), tone: tone(),
+  name: s(), status: { type: 'enum', enum: ['up', 'down', 'warn', 'probing'] }, detail: s('"12 ms" | "down"'), tone: tone(),
 };
 const SYSTEMS: Fields<SystemsState> = { rows: rows(SYS_ROW), up: n(), total: n(), summary: s('"3 / 4 UP"') };
 const TASK: Fields<TodayTask> = {
@@ -94,7 +94,8 @@ const PINNED: Fields<PinnedState> = { loaded: b(), authed: b(), items: rows(PIN)
 /** One origin per suite app — every AppId, so a new app is declared here or tsc says so. */
 const ORIGINS: { readonly [K in AppId]: SliceField } = {
   auth: s('jkAuth'), beigeboard: s('BeigeBoard'), ordeck: s('ORDECK'), staging: s('the staging origin'),
-  lazuros: s('LazurOS (none: it has no browsable origin)'), kouros: s('KourOS'), jkdeploy: s('jkDeploy'),
+  lazuros: s('LazurOS (none: it has no page of its own)'), kouros: s('KourOS'), jkdeploy: s('jkDeploy'),
+  extrudos: s('ExtrudOS'),
 };
 
 /** Every slice in a widget's scope, by the name a binding's `src` uses. */
@@ -111,7 +112,7 @@ export const HUD_SLICES: { readonly [K in keyof WidgetCtx]-?: SliceField } = {
   pinned: { type: 'json', label: 'Items pinned in BeigeBoard', item: PINNED },
   authUrl: { type: 'string', label: 'Where to sign in' },
   origins: { type: 'json', label: "Each app's origin on this deployment ({ beigeboard: 'https://…' })", item: ORIGINS },
-  aiEnabled: { type: 'boolean', label: 'The LazurOS kill switch allows AI (an AI widget does not render while it is off)' },
+  aiEnabled: { type: 'boolean', label: 'The AI kill switch allows AI (an AI widget does not render while it is off)' },
 };
 
 /** Every action ORDECK's engines take that a widget may fire (`{ "do": "<name>" }`), as

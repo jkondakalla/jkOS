@@ -160,7 +160,7 @@ function defineCollection(def) {
       body: [idField],
       returns: [{ name: 'ok', type: 'boolean' }], invalidates: [key], scopes: [writeScope],
     },
-  ].filter(Boolean)
+  ].filter(Boolean).map((c) => (def.ai === false ? { ...c, ai: false } : c))
 
   // Filters: one per field that opted in (filter: op | true), PLUS the universal
   // `since` delta cursor over the implicit updated_at (the polled-resource bus reads

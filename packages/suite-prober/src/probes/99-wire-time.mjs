@@ -45,7 +45,7 @@ const LEGACY = /\b(created_at|updated_at)\b[^,;\n]{0,60}?datetime\s*\(\s*'now'/;
 const LEGACY_OK = /(?:\/\/|--)\s*wire-time-legacy\b/;
 
 // A `datetime('now', …)` WRAPPED in the canonical conversion is correct, not
-// legacy: LazurOS's requeue compares `updated_at < sqlConvert(datetime('now',?))`,
+// legacy: a requeue that compares `updated_at < sqlConvert(datetime('now',?))`,
 // where the inner call computes a cutoff instant and the wrapper renders it in
 // the wire format. Flagging it would be the probe reading the inner function and
 // ignoring the one that determines the actual format.

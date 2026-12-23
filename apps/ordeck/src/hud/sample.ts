@@ -77,10 +77,10 @@ export function sampleCtx(state: PreviewState): WidgetCtx {
       ? { loaded: true, offline: true, ...WEATHER, slots: [] }
       : { loaded: true, offline: false, ...WEATHER, slots: state === 'empty' ? [] : WEATHER.slots });
   const systems = viewSystems(
-    state === 'loading' ? ['auth', 'beigeboard', 'kouros', 'lazuros'].map((n) => sysRow(n, 'probing', '—'))
-      : state === 'offline' ? ['auth', 'beigeboard', 'kouros', 'lazuros'].map((n) => sysRow(n, 'down', 'down'))
+    state === 'loading' ? ['auth', 'beigeboard', 'kouros', 'jkdeploy'].map((n) => sysRow(n, 'probing', '—'))
+      : state === 'offline' ? ['auth', 'beigeboard', 'kouros', 'jkdeploy'].map((n) => sysRow(n, 'down', 'down'))
         : state === 'empty' ? []
-          : [sysRow('auth', 'up', '12 ms'), sysRow('beigeboard', 'up', '18 ms'), sysRow('kouros', 'up', '24 ms'), sysRow('lazuros', 'warn', 'gpu asleep')],
+          : [sysRow('auth', 'up', '12 ms'), sysRow('beigeboard', 'up', '18 ms'), sysRow('kouros', 'up', '24 ms'), sysRow('jkdeploy', 'warn', 'degraded')],
   );
   const today = selectToday(bb, clock.hm);
   return {

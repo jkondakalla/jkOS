@@ -1,0 +1,12 @@
+{
+  "id": "assistant",
+  "label": "Assistant",
+  "sizing": {
+    "desktop": { "w": 4, "h": 7 },
+    "mobile": { "w": 2, "h": 7 },
+    "min": { "w": 3, "h": 5 }
+  },
+  "spec": {
+    "body": { "t": "assistant" }
+  }
+}

@@ -13,6 +13,7 @@
     "@jkos/auth-client": "workspace:*",
     "@jkos/cards": "workspace:*",
     "@jkos/design": "workspace:*",
+    "@jkos/harness": "workspace:*",
     "@jkos/ui": "workspace:*",
     "@jkos/weave": "workspace:*",
     "@jkos/widget-render": "workspace:*",
@@ -25,6 +26,6 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "typescript": "^5.7.2",
-    "vite": "^6.4.5"
+    "vite": "^6.4.6"
   }
 }

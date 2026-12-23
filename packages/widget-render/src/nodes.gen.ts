@@ -25,13 +25,13 @@ export type IconName = 'sun' | 'moon' | 'cloud' | 'rain' | 'snow' | 'bolt' | 'ch
 
 /** The kinds a HOST draws, not the renderer: the manifest's molecules, each reading the
  *  host slice its `reads` names. A host that has none of them draws a not-here tile. */
-export type HostKind = 'calendar' | 'weather' | 'focus' | 'week' | 'pulsarmap' | 'vibespace';
+export type HostKind = 'calendar' | 'weather' | 'focus' | 'week' | 'assistant' | 'pulsarmap' | 'vibespace';
 
 /** Each host's own kinds — the molecules whose `host` it is (ORDECK's by default), so a
  *  host is typed to draw exactly its own and never another's. */
 export interface HostKindsOf {
   kouros: 'pulsarmap' | 'vibespace';
-  ordeck: 'calendar' | 'weather' | 'focus' | 'week';
+  ordeck: 'calendar' | 'weather' | 'focus' | 'week' | 'assistant';
 }
 
 /** The composable display vocabulary — one variant per manifest kind. */
@@ -88,6 +88,8 @@ export type WidgetNode =
   | { t: 'focus' }
   /** Week — the seven-day time grid (@jkos/cards). Reads `items` and `todayIso`. */
   | { t: 'week' }
+  /** Assistant — ask, and it reads and changes your apps, one confirmed step at a time (LazurOS). */
+  | { t: 'assistant' }
   /** Pulsarmap — the playing track's spectrogram as ridgelines, revealed as it plays (KourOS). Reads `player`. */
   | { t: 'pulsarmap'; /** low (default): the Unknown Pleasures plate, live — every band, 60 lines a second climbing back and fading, coloured from the playing sleeve; high: every band and row, splined into a smooth lit terrain; vapor: an exploration — the same lines under a striped sun, a neon grid and a VHS screen, every effect moved by the music */ detail?: 'low' | 'high' | 'vapor' }
   /** Vibe space — the library as a cloud you move through — energy one way, the sound the others; tap to pin a place (KourOS). */

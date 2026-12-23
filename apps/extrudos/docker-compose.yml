@@ -1,0 +1,27 @@
+name: jkos-prod-extrudos
+services:
+  extrudos-app:
+    build:
+      context: ../..
+      dockerfile: apps/extrudos/Dockerfile
+    container_name: extrudos-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3013"
+      DB_PATH: /data/extrudos.db
+      STATIC_DIR: /app/dist
+      # Only tokens minted for this app are accepted (AC-5).
+      JKOS_APP_ID: extrudos
+    volumes:
+      - ${EXTRUDOS_DATA_PATH:-/mnt/Luna/Backends/Production/extrudos-data}:/data
+    # The detector is the only heavy part; it must not starve Plex or the rest of the suite.
+    cpus: 2
+    mem_limit: 1536m
+    networks:
+      - jkos-internal
+
+networks:
+  jkos-internal:
+    external: true
+    name: jkos-internal

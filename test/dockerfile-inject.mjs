@@ -20,7 +20,7 @@
 //   A Dockerfile with `COPY . .` followed by a frontend `pnpm --filter @jkos/<id>
 //   build` MUST run `pnpm install` between the two.
 //
-// Backend-only / static images (jkauth, lazuros) have no such frontend build, so the
+// Backend-only / static images (jkauth) have no such frontend build, so the
 // pattern doesn't match them and they're exempt automatically.
 //
 // ── Check 2: deploy-bundle source closure ────────────────────────────────────

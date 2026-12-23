@@ -15,3 +15,5 @@ include:
   - path: apps/beigeboard/docker-compose.staging.yml
   - path: apps/ordeck/docker-compose.staging.yml
   - path: apps/kouros/docker-compose.staging.yml
+  - path: apps/lazuros/docker-compose.staging.yml
+  - path: apps/extrudos/docker-compose.staging.yml

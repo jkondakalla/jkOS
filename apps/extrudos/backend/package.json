@@ -1,0 +1,24 @@
+{
+  "name": "@jkos/extrudos-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test/extrudos.smoke.mjs"
+  },
+  "dependencies": {
+    "@jkos/auth-middleware": "workspace:*",
+    "@jkos/suite-manifest": "workspace:*",
+    "@jkos/weave": "workspace:*",
+    "better-sqlite3": "^11.5.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.22.3",
+    "jpeg-js": "^0.4.4",
+    "onnxruntime-node": "^1.31.1",
+    "werift": "^0.24.4",
+    "ws": "^8.18.0"
+  }
+}

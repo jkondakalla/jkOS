@@ -343,7 +343,7 @@ if (args.includes('--live')) {
   own.widgets.mine = { id: 'mine', label: 'Mine', sizing: { desktop: { w: 2, h: 2 }, mobile: { w: 2, h: 2 } }, spec: { body: { t: 'text', text: 'x' } } };
   if (toStored(own).widgets.mine) ok('catalog: a widget that is not in the catalog (a published one) is still stored');
   else fail('catalog: a non-catalog def was stripped');
-  if (Object.keys(defaultHudState().widgets).includes('lazuros-jobs')) ok("catalog: a fresh HUD's registry holds every app's widget files (LazurOS's on the shelf)");
+  if (Object.keys(defaultHudState().widgets).includes('kouros-recent')) ok("catalog: a fresh HUD's registry holds every app's widget files (KourOS's on the shelf)");
   else fail('catalog: an app widget file is missing from the default registry');
 }
 

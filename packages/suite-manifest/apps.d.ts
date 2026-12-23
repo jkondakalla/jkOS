@@ -5,7 +5,7 @@
  *  mirror of the runtime rows (a hand-written .d.ts cannot derive literals from
  *  CJS): `pnpm new-app` appends to it and the weave test gate asserts it matches
  *  `APP_IDS` in apps.js, so a drifted id fails red. */
-export declare const APP_IDS: readonly ['auth', 'beigeboard', 'ordeck', 'staging', 'lazuros', 'kouros', 'jkdeploy'];
+export declare const APP_IDS: readonly ['auth', 'beigeboard', 'ordeck', 'staging', 'kouros', 'lazuros', 'extrudos', 'jkdeploy'];
 
 /** The canonical app-id union. Weave's public app-addressing signatures take THIS
  *  instead of `string`, so a typo'd or unregistered app id is a compile error at
@@ -14,7 +14,7 @@ export declare const APP_IDS: readonly ['auth', 'beigeboard', 'ordeck', 'staging
 export type AppId = (typeof APP_IDS)[number];
 
 /** One row in the suite app directory. The `id` is the only identifier; all edge
- *  paths derive from it unless an override pins them (LazurOS). */
+ *  paths derive from it unless an override pins them. */
 export interface AppRow {
   id: string;
   name: string;
@@ -36,7 +36,7 @@ export interface AppRow {
   ai?: boolean;
   /** false = no jkAuth app_registry row (internal gateway). */
   registry?: boolean;
-  /** nginx special-case marker (e.g. 'lazuros' host-network block). */
+  /** nginx special-case marker (e.g. a host-network block). */
   kind?: string;
   /** Pins the edge API root when the slug ≠ id (un-migrated / bespoke). */
   apiBase?: string;

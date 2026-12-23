@@ -1,8 +1,8 @@
-# jkOS workspace members. The Python pieces (the lazuros compute-node worker, music/) have
+# jkOS workspace members. The Python pieces (music/) have
 # no package.json and are skipped by pnpm automatically.
 packages:
   - "apps/*"          # ordeck (shell), beigeboard, kouros, jkauth frontends/services
-  - "apps/*/backend"  # beigeboard, lazuros, kouros node backends
+  - "apps/*/backend"  # beigeboard, kouros, lazuros node backends
   - "packages/*"      # @jkos/{design,auth-client,auth-middleware,ui,weave,cards,...}
 
 # ⚠️ SECURITY FLOORS, NOT PINS. Each selector matches ONLY a range with a known HIGH advisory,
@@ -37,3 +37,6 @@ overrides:
   # Event-loop DoS through indexed source-map section offsets (HIGH). Build-time: every Vite
   # app → postcss → source-map-js.
   "source-map-js@>=1.0.0 <1.2.2": "^1.2.2"
+  # Command injection when spawning on Windows (CRITICAL + HIGH, 2026-12). Every deployed image is
+  # Linux; it ships in BeigeBoard's: googleapis → gaxios → rimraf → glob → foreground-child.
+  "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"

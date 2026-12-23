@@ -93,7 +93,14 @@
     "apps/beigeboard/src/views/workshop/RoutineForge.tsx": 184,
     "apps/beigeboard/src/views/workshop/RoutineImport.tsx": 83,
     "apps/beigeboard/src/views/workshop/WorkshopView.tsx": 83,
-    "apps/kouros/src/App.tsx": 23,
+    "apps/extrudos/src/App.tsx": 20,
+    "apps/extrudos/src/FilesView.tsx": 20,
+    "apps/extrudos/src/LogView.tsx": 9,
+    "apps/extrudos/src/main.tsx": 1,
+    "apps/extrudos/src/PrinterView.tsx": 60,
+    "apps/extrudos/src/StartSheet.tsx": 8,
+    "apps/extrudos/src/Watcher.tsx": 17,
+    "apps/kouros/src/App.tsx": 25,
     "apps/kouros/src/books/offline/OfflineBadge.tsx": 9,
     "apps/kouros/src/books/offline/OfflineButton.tsx": 12,
     "apps/kouros/src/books/offline/OfflineSettings.tsx": 13,
@@ -106,6 +113,7 @@
     "apps/kouros/src/components/NavBar.tsx": 2,
     "apps/kouros/src/components/Pulsarmap.tsx": 7,
     "apps/kouros/src/components/ridges3d/RidgeStage.tsx": 1,
+    "apps/kouros/src/components/SignalsPanel.tsx": 15,
     "apps/kouros/src/components/TabBar.tsx": 4,
     "apps/kouros/src/components/TrackRow.tsx": 13,
     "apps/kouros/src/components/vibespace/VibeSpace.tsx": 19,
@@ -138,6 +146,7 @@
     "apps/ordeck/src/components/BootSequence.tsx": 4,
     "apps/ordeck/src/components/Led.tsx": 1,
     "apps/ordeck/src/components/settings/WeatherSection.tsx": 15,
+    "apps/ordeck/src/hud/Assistant.tsx": 1,
     "apps/ordeck/src/hud/host.tsx": 51,
     "apps/ordeck/src/hud/HudGrid.tsx": 16,
     "apps/ordeck/src/hud/WidgetTray.tsx": 110,
@@ -146,9 +155,10 @@
     "apps/ordeck/src/pages/LoginPage.tsx": 21,
     "apps/ordeck/src/pages/WidgetWorkshop.tsx": 133,
     "apps/ordeck/src/workshop/ContextMenu.tsx": 7,
+    "apps/ordeck/src/workshop/DescribeCard.tsx": 5,
     "apps/ordeck/src/workshop/EditorCanvas.tsx": 30,
     "apps/ordeck/src/workshop/Gallery.tsx": 11,
     "apps/ordeck/src/workshop/Inspector.tsx": 115,
-    "apps/ordeck/src/workshop/JsonTab.tsx": 18
+    "apps/ordeck/src/workshop/JsonTab.tsx": 20
   }
 }

@@ -344,7 +344,7 @@ function recoveryCodesPage(codes = []) {
 
 // jkOS portal — shown when a user navigates to jkAuth directly (vs. being
 // bounced here to sign in for a specific app). App launcher + account + the
-// suite-wide AI (LazurOS) controls. Interactive bits read/write /auth/profile.
+// suite-wide AI controls. Interactive bits read/write /auth/profile.
 function dashboardPage(user, nonce = '') {
   const src = (user.name || user.email || '?').trim()
   const parts = src.split(/[\s@.]+/).filter(Boolean)
@@ -407,14 +407,12 @@ function dashboardPage(user, nonce = '') {
 
   <section class="panel">
     <div class="ai-head">
-      <h2>AI · LazurOS</h2>
+      <h2>AI</h2>
       <div class="switch" id="ai-switch" role="switch" aria-checked="true" tabindex="0" title="Turn AI on/off across the suite">
         <span class="knob"></span>
       </div>
     </div>
-    <p class="muted-note">One switch for AI across every jkOS app. Off hides LazurOS everywhere.
-      There is nothing else to configure: the gateway is reached at a fixed suite path, and
-      each tier picks its own model from the deployment config on the machine that runs it.</p>
+    <p class="muted-note">One switch for AI across every jkOS app. Off hides AI everywhere.</p>
     <div class="ai-status" id="ai-status"></div>
   </section>
 
@@ -436,7 +434,7 @@ function dashboardPage(user, nonce = '') {
 const ROLE = ${jsonForScript(user.role || 'user')};
 
 // App launcher — registered apps this role may use (exclude jkAuth itself, and
-// origin-less rows like the LazurOS gateway which has no browsable launcher tile).
+// origin-less rows like an internal gateway, which has no browsable launcher tile).
 fetch('/auth/apps', { credentials: 'same-origin' })
   .then(r => r.ok ? r.json() : { apps: [] })
   .then(({ apps }) => {
@@ -468,30 +466,30 @@ fetch('/auth/apps', { credentials: 'same-origin' })
   })
   .catch(() => { document.getElementById('apps').innerHTML = '<div class="muted-note">Could not load apps.</div>'; });
 
-// The AI kill switch — the ONE preference LazurOS has, owned here. Every other app
-// reads preferences.lazuros.enabled and hides its AI surfaces; none of them writes it.
+// The AI kill switch, owned here. Every other app
+// reads preferences.ai.enabled and hides its AI surfaces; none of them writes it.
 const sw = document.getElementById('ai-switch');
 const status = document.getElementById('ai-status');
-let lazuros = { enabled: true };
+let ai = { enabled: true };
 
-function paint() { sw.setAttribute('aria-checked', String(!!lazuros.enabled)); }
+function paint() { sw.setAttribute('aria-checked', String(!!ai.enabled)); }
 function save() {
   status.textContent = 'Saving…';
   fetch('/auth/profile', {
     method: 'PATCH', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ preferences: { lazuros } }),
+    body: JSON.stringify({ preferences: { ai } }),
   }).then(r => { status.textContent = r.ok ? 'Saved' : 'Save failed'; })
     .catch(() => { status.textContent = 'Save failed'; });
 }
 
 fetch('/auth/profile', { credentials: 'same-origin' })
   .then(r => r.ok ? r.json() : null)
-  .then(p => { if (p && p.preferences && p.preferences.lazuros) lazuros = { enabled: p.preferences.lazuros.enabled !== false };
+  .then(p => { if (p && p.preferences && p.preferences.ai) ai = { enabled: p.preferences.ai.enabled !== false };
     paint(); })
   .catch(() => {});
 
-sw.addEventListener('click', () => { lazuros.enabled = !lazuros.enabled; paint(); save(); });
+sw.addEventListener('click', () => { ai.enabled = !ai.enabled; paint(); save(); });
 sw.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sw.click(); } });
 
 // The timezone — the suite's one answer to WHERE the user is (D5 / XC-4). Owned

@@ -17,7 +17,7 @@ import {
   selectToday, selectMonth, selectCalendarItems, selectFocus, selectPinned, deriveNotifications,
 } from './useHudData';
 
-/** `aiEnabled` (the LazurOS kill switch) gates the systems panel's LazurOS row.
+/** `aiEnabled` (the AI kill switch) gates the systems panel's AI app rows.
  *  `suite` is the page's one hydrated directory (useSuiteApps) — passed in rather than
  *  fetched here, so a page that also needs it (RoomHUD's launcher) makes one request. */
 export function useHudContext(aiEnabled: boolean, suite: Record<string, SuiteApp>): WidgetCtx {

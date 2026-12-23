@@ -15,11 +15,13 @@
 //   · ROLE-SCOPED WIDGETS (ARCH-7.1) — an admin-only published widget is invisible
 //     to a user/guest; publish stays admin-only
 //   · audit scoping + delegated-write attribution in auth_events
+//   · UPGRADE — an older build's rows (the AI switch, registry paths) booted by this code
 //
 // Item isolation across users is BeigeBoard's concern and is covered by
 // apps/beigeboard/backend/test/items.smoke.mjs (TEST-4); this file owns the jkAuth
 // half of the multi-user contract.
 
+import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -126,15 +128,15 @@ try {
   const first = await api(A, 'PATCH', '/auth/profile', { json: { preferences: { effects: { grain: true } }, prefs_version: vNow } });
   ok('first writer (fresh version) → 200', first.status === 200 && first.json?.prefs_version === vNow + 1, JSON.stringify(first.json));
   // A second tab still holding the OLD version tries to write a different slice.
-  const stale = await api(A, 'PATCH', '/auth/profile', { json: { preferences: { lazuros: { enabled: false } }, prefs_version: vNow } });
+  const stale = await api(A, 'PATCH', '/auth/profile', { json: { preferences: { ai: { enabled: false } }, prefs_version: vNow } });
   ok('stale-version write → 409 CONFLICT', stale.status === 409 && stale.json?.code === 'CONFLICT', `${stale.status} ${JSON.stringify(stale.json)}`);
   ok('409 hands back the current version + blob to re-apply onto', stale.json?.prefs_version === vNow + 1 && stale.json?.preferences?.effects?.grain === true, JSON.stringify(stale.json));
   // Re-apply the same slice onto the fresh version (what the shared hook's retry does).
-  const retry = await api(A, 'PATCH', '/auth/profile', { json: { preferences: { lazuros: { enabled: false } }, prefs_version: stale.json.prefs_version } });
+  const retry = await api(A, 'PATCH', '/auth/profile', { json: { preferences: { ai: { enabled: false } }, prefs_version: stale.json.prefs_version } });
   ok('retry at the fresh version → 200', retry.status === 200, `${retry.status} ${JSON.stringify(retry.json)}`);
   const afterRace = await api(A, 'GET', '/auth/profile');
-  ok('both racing slices survived (grain AND lazuros.enabled)',
-    afterRace.json?.preferences?.effects?.grain === true && afterRace.json?.preferences?.lazuros?.enabled === false,
+  ok('both racing slices survived (grain AND ai.enabled)',
+    afterRace.json?.preferences?.effects?.grain === true && afterRace.json?.preferences?.ai?.enabled === false,
     JSON.stringify(afterRace.json?.preferences));
   // A patch WITHOUT a version still works (fire-and-forget HUD autosave path).
   const noVer = await api(A, 'PATCH', '/auth/profile', { json: { preferences: { hud: { placed: [] } } } });
@@ -181,7 +183,7 @@ try {
     body: { t: 'list', from: { src: 'items' }, item: { t: 'text', text: { src: '$', path: 'title' } } } } }) });
   ok('a fetch source at a suite host is refused at publish', suiteFetch.status === 400 && (suiteFetch.json?.problems || []).some((p) => p.path === '/spec/sources/items/url' && p.code === 'suite-url'), JSON.stringify(suiteFetch.json));
   const relFetch = await api(A, 'POST', '/auth/widgets', { json: widget('w-rf', 'RF', { spec: {
-    sources: { jobs: { kind: 'fetch', url: '/api/lazuros/jobs' } }, body: { t: 'text', text: 'x' } } }) });
+    sources: { jobs: { kind: 'fetch', url: '/api/beigeboard/items' } }, body: { t: 'text', text: 'x' } } }) });
   ok('…and so is a relative one (this origin)', relFetch.status === 400 && (relFetch.json?.problems || []).some((p) => p.path === '/spec/sources/jobs/url' && p.code === 'bad-url'), JSON.stringify(relFetch.json));
   /* A published def reaches every HUD and binds only declared server contracts: a host's
      slice (ORDECK's `systems`) is one app's in-page state, which no server declares. */
@@ -236,6 +238,41 @@ try {
     try { return e.type === 'service_token' && JSON.parse(e.meta || '{}').act === aId; } catch { return false; }
   });
   ok('the delegated mint is attributed to the acting user in auth_events', !!delegationEvent, JSON.stringify((evA.json?.events || []).filter((e) => e.type === 'service_token')));
+
+  // ── 7. UPGRADE — a deployed database booted by this code ───────────────────────
+  /* Every other check here runs on a FRESH database, which can't show what a deploy does to
+     rows an older build wrote. The AI switch was stored at `preferences.lazuros` and is read
+     at `preferences.ai`, which defaults to ON: without migration 026 a deploy turned AI back
+     on for everyone who had turned it off. And a registry row's paths come from the manifest,
+     so a row seeded by an older manifest must follow it. */
+  const db = new Database(join(tmp, 'auth.db'));
+  const setPrefs = db.prepare('UPDATE users SET preferences=? WHERE id=?');
+  const prefsOf = (id) => db.prepare('SELECT preferences FROM users WHERE id=?').get(id).preferences;
+  const versionOf = (id) => db.prepare('SELECT prefs_version AS v FROM users WHERE id=?').get(id).v;
+  const reboot = () => execFileSync(process.execPath, ['-e', "require('./src/db.js')"], {
+    cwd: join(__dirname, '..'), env: { ...process.env, DB_PATH: join(tmp, 'auth.db'), NODE_ENV: 'test' }, stdio: 'pipe',
+  });
+  const age = () => db.prepare("DELETE FROM migrations WHERE id='026_ai_switch_moves'").run();
+  setPrefs.run(JSON.stringify({ scheme: 'forest', lazuros: { enabled: false } }), aId);
+  setPrefs.run(JSON.stringify({ lazuros: { enabled: true } }), bId);
+  db.prepare("UPDATE app_registry SET health_path='/old/health', allowed_roles='admin' WHERE id='lazuros'").run();
+  const before = versionOf(aId);
+  age(); reboot();
+  const moved = JSON.parse(prefsOf(aId));
+  ok('an AI switch turned OFF before the upgrade is still off after it', moved.ai?.enabled === false && moved.scheme === 'forest', JSON.stringify(moved));
+  ok('…and the write bumps prefs_version, so a stale tab cannot overwrite it', versionOf(aId) === before + 1, `${before} → ${versionOf(aId)}`);
+  ok('an AI switch left ON gains nothing (on is the default)', JSON.parse(prefsOf(bId)).ai === undefined, prefsOf(bId));
+  const row = db.prepare("SELECT * FROM app_registry WHERE id='lazuros'").get();
+  ok("a registry row's paths follow the manifest at boot", row.health_path === '/health/lazuros', row.health_path);
+  ok('…but who may reach the app is not touched', row.allowed_roles === 'admin', row.allowed_roles);
+  setPrefs.run(JSON.stringify({ lazuros: { enabled: false }, ai: { enabled: true } }), aId);
+  setPrefs.run('not json', bId);
+  age();
+  let booted = true;
+  try { reboot(); } catch (e) { booted = false; console.error(String(e.stderr || e)); }
+  ok('an answer already given under the new key wins', JSON.parse(prefsOf(aId)).ai.enabled === true, prefsOf(aId));
+  ok('a preferences blob that is not JSON is left alone, and jkAuth still boots', booted && prefsOf(bId) === 'not json', prefsOf(bId));
+  db.close();
 
   done();
 } catch (e) {

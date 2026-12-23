@@ -179,7 +179,7 @@ const trigger = require(resolve(root, 'packages/weave/src/server/trigger.js'));
      checked, and the receiving half did not exist: no capability declared the field and
      no door read it, so "a retried DO cannot double-write" was prose with a green tick
      beside it. `defineCollection` closed it for generated doors (2026-09-10); the
-     hand-rolled ones — BeigeBoard's createItem and importItems, LazurOS's job doors —
+     hand-rolled ones — BeigeBoard's createItem and importItems —
      stayed open until 2026-09-16.
      ⚠️ This checks the DECLARATION, and only for doors that are never idempotent by
      construction. It cannot see a route honour the key; each app's smoke writes twice
@@ -206,17 +206,6 @@ const trigger = require(resolve(root, 'packages/weave/src/server/trigger.js'));
   const unkeyedAsync = asyncDoors.filter((c) => !declares(c)).map((c) => `${c.app}.${c.id}`);
   check(asyncDoors.length > 0 && unkeyedAsync.length === 0,
     `every async (resolves-declaring) door declares ${IDEM} (${asyncDoors.length} checked${unkeyedAsync.length ? `; UNKEYED: ${unkeyedAsync.join(', ')}` : ''})`);
-
-  /* The write-back's targets, DERIVED from its own routing table rather than listed —
-     a job can finish twice (the reaper requeues one that outran its timeout), so the door
-     a result lands in must dedup, and a new routing entry must not escape this check. */
-  const { WRITEBACK } = require(resolve(root, 'apps/lazuros/backend/lib/writeback.js'));
-  const targets = Object.values(WRITEBACK);
-  const unkeyedTargets = [...new Set(targets
-    .filter((t) => !caps.some((c) => c.app === t.app && c.id === t.capability && declares(c)))
-    .map((t) => `${t.app}.${t.capability}`))];
-  check(targets.length > 0 && unkeyedTargets.length === 0,
-    `every door LazurOS writes a job result into declares ${IDEM} (${[...new Set(targets.map((t) => `${t.app}.${t.capability}`))].join(', ')}${unkeyedTargets.length ? `; UNKEYED: ${unkeyedTargets.join(', ')}` : ''})`);
 }
 
 if (failed) {

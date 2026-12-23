@@ -1,0 +1,152 @@
+{
+  "id": "lazuros-goal",
+  "label": "Plan a goal",
+  "sizing": {
+    "desktop": {
+      "w": 4,
+      "h": 5
+    },
+    "mobile": {
+      "w": 2,
+      "h": 5
+    },
+    "min": {
+      "w": 3,
+      "h": 4
+    }
+  },
+  "spec": {
+    "frame": {
+      "eyebrow": "PLAN A GOAL",
+      "source": "LAZUROS"
+    },
+    "state": {
+      "added": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "body": {
+      "t": "form",
+      "cmd": {
+        "app": "lazuros",
+        "capability": "breakdown-goal",
+        "body": {
+          "goal_text": {
+            "src": "$form",
+            "path": "goal_text"
+          }
+        }
+      },
+      "submit": "PLAN IT",
+      "children": [
+        {
+          "t": "input",
+          "field": "goal_text",
+          "placeholder": "Pass CISA by June"
+        }
+      ],
+      "on": {
+        "done": {
+          "set": "added",
+          "to": false
+        }
+      },
+      "result": {
+        "t": "when",
+        "cond": {
+          "eq": [
+            {
+              "src": "$job",
+              "path": "phase"
+            },
+            "done"
+          ]
+        },
+        "then": {
+          "t": "stack",
+          "gap": 8,
+          "children": [
+            {
+              "t": "text",
+              "variant": "title",
+              "text": {
+                "src": "$result",
+                "path": "items.0.title"
+              }
+            },
+            {
+              "t": "rows",
+              "from": {
+                "src": "$result",
+                "path": "items.0.children"
+              },
+              "title": {
+                "src": "$",
+                "path": "title"
+              },
+              "detail": {
+                "src": "$",
+                "path": "due_date",
+                "fmt": "date"
+              },
+              "lead": {
+                "src": "$",
+                "path": "scheduled_time"
+              },
+              "empty": "No plan came back.",
+              "max": 8
+            },
+            {
+              "t": "when",
+              "cond": {
+                "src": "$result",
+                "path": "items.length"
+              },
+              "then": {
+                "t": "when",
+                "cond": {
+                  "src": "$state",
+                  "path": "added"
+                },
+                "then": {
+                  "t": "text",
+                  "variant": "note",
+                  "text": "Added to your board."
+                },
+                "else": {
+                  "t": "button",
+                  "text": "ADD TO BOARD",
+                  "on": {
+                    "press": [
+                      {
+                        "run": {
+                          "app": "beigeboard",
+                          "capability": "importItems",
+                          "body": {
+                            "items": {
+                              "src": "$result",
+                              "path": "items"
+                            },
+                            "idempotency_key": {
+                              "src": "$result",
+                              "path": "import_key"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "set": "added",
+                        "to": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

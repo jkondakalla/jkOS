@@ -25,7 +25,7 @@
 // user, because then the day IS knowable and the server quietly picks a different one.
 //
 // It is not cosmetic. BB-1 deliberately opened BeigeBoard's routine reconcile to
-// service callers, so a LazurOS write-back rolls that user's horizon — and east of
+// service callers, so a service write-back rolls that user's horizon — and east of
 // Greenwich, between local midnight and UTC midnight, it rolled it against YESTERDAY
 // and minted an occurrence the user had already lived through. That is BB-10, which
 // D5 closed for browsers and left open on exactly the path D11 had just enabled.
@@ -33,7 +33,7 @@
 // a browser caller straddling UTC midnight disagree about "today", so the marker
 // flips back and forth and every read does a full horizon pass.
 //
-// The caller supplies it because the caller is the one who knows: LazurOS captures
+// The caller supplies it because the caller is the one who knows: a job queue captures
 // `callerZone(req)` onto the job at enqueue — the zone of the request that ASKED for
 // the work — and hands it back when the result is committed.
 
@@ -45,7 +45,7 @@ const { CALLER_ZONE_HEADER, isZone } = require('./callerDay')
  *  ⚠️ Without this the failure is DEFERRED to the first delegated write, in
  *  production, and presents as a job that failed for an unrelated-looking
  *  reason. `POST /auth/token` 503s unless jkAuth has JKOS_SERVICE_CLIENTS set,
- *  and that variable appeared in no compose file — so LazurOS's write-back, the
+ *  and that variable appeared in no compose file — so the AI gateway's write-back, the
  *  whole G1 seam, threw on first call in every deployed environment while every
  *  test passed, because tests inject a fake client.
  *
