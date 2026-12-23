@@ -8,7 +8,17 @@ import android.provider.CalendarContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -243,24 +253,37 @@ fun HomeView(m: HomeModel, act: HomeActions) {
     val haptics = LocalHapticFeedback.current
     val actions by rememberUpdatedState(act)
     val screen = LocalConfiguration.current
+    val record = remember { RecordSwipe() }
+    val scope = rememberCoroutineScope()
+    var settling by remember { mutableStateOf<Job?>(null) }
+    var root by remember { mutableStateOf(Offset.Zero) }
     val wide = screen.screenWidthDp > screen.screenHeightDp
 
     Column(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { root = it.positionInRoot() }
             // Apps and keys take their own touches, so this only sees bare paper.
             .pointerInput(Unit) {
                 detectTapGestures(onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions.holdPaper() })
             }
             .pointerInput(c.swipeUp, c.swipeDown) {
-                var dy = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { dy = 0f },
-                    onDragEnd = {
-                        if (dy < -swipe && c.swipeUp) actions.drawer()
-                        else if (dy > swipe && c.swipeDown) actions.shade()
-                    },
-                ) { _, d -> dy += d }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // Told by where the finger landed, not by where it had got to when this became a swipe.
+                    val its = record.owns(root + down.position)
+                    var dy = 0f
+                    var past = 0f
+                    val first = awaitVerticalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); past = over } ?: return@awaitEachGesture
+                    if (its) { settling?.cancel(); record.begin(); record.drag(past) } else dy = past
+                    val whole = verticalDrag(first.id) { val d = it.positionChange().y; if (its) record.drag(d) else dy += d; it.consume() }
+                    when {
+                        its -> settling = scope.launch { record.end() }
+                        !whole -> {}
+                        dy < -swipe && c.swipeUp -> actions.drawer()
+                        dy > swipe && c.swipeDown -> actions.shade()
+                    }
+                }
             }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp)
@@ -274,7 +297,7 @@ fun HomeView(m: HomeModel, act: HomeActions) {
             var left by remember { mutableFloatStateOf(0f) }
             val blocks = c.blocks
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Masthead(m, act)
+                Masthead(m, act, record)
                 BoxWithConstraints(Modifier.weight(1f)) {
                     val room = maxHeight.value
                     SideEffect { left = room }
@@ -297,7 +320,7 @@ fun HomeView(m: HomeModel, act: HomeActions) {
                 Footer(act)
             }
         } else {
-            Masthead(m, act)
+            Masthead(m, act, record)
             BoxWithConstraints(Modifier.weight(1f)) {
                 val room = HomeRoom(maxHeight.value, lines)
                 SideEffect { actions.measured(room) }

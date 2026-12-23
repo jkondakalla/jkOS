@@ -384,10 +384,10 @@ class ScreensTest {
             HomeView(model(c).copy(playing = song.copy(art = cover()), shelf = Shelf(discs)), object : HomeActions by NoActions { override fun start(f: Fav) { started = f }; override fun drawer() = error("the swipe reached Home") })
         } }
         val disc = rule.onNodeWithContentDescription("Harvest Moon, Neil Young")
-        disc.performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -6.dp.toPx())) } }
+        disc.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, -6.dp.toPx())) } }
         rule.waitForIdle()
         rule.onRoot().captureNode(out("81-swiping"))
-        disc.performTouchInput { repeat(2) { moveBy(androidx.compose.ui.geometry.Offset(0f, -6.dp.toPx())) } }
+        disc.performTouchInput { repeat(3) { moveBy(androidx.compose.ui.geometry.Offset(0f, -6.dp.toPx())) } }
         // The first swipe up goes to the first favorite; it starts once it is left alone.
         rule.onNodeWithContentDescription("Current book, Audiobook").performTouchInput { up() }
         org.junit.Assert.assertNull(started)
@@ -399,6 +399,35 @@ class ScreensTest {
         rule.mainClock.advanceTimeBy(1_500)
         rule.waitForIdle()
         org.junit.Assert.assertEquals("The Moons", started?.title)
+    }
+    // A thumb is seldom right on the disc. Every one of these used to open Apps or the shade instead.
+    @Test fun swipesNearTheRecordAreItsOwn() {
+        val started = mutableListOf<String>()
+        val c = Config(pinned = pinned.map { it.key }).worn()
+        var shelf by mutableStateOf(Shelf(discs))
+        rule.setContent { Face(Looks.face(false, false), texture = c.texture) {
+            HomeView(model(c).copy(playing = song, shelf = shelf), object : HomeActions by NoActions {
+                override fun start(f: Fav) { started += f.title }
+                override fun drawer() { started += "Apps" }
+                override fun shade() { started += "shade" }
+            })
+        } }
+        val disc = rule.onNodeWithContentDescription("Harvest Moon, Neil Young").fetchSemanticsNode().boundsInRoot
+        fun swipe(x: Float, y: Float, dy: Int): String {
+            started.clear()
+            rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(x, y)); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(1f, (dy / 8).dp.toPx())) }; up() }
+            rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+            return started.joinToString()
+        }
+        val d = disc.width / 75
+        val got = mapOf("title" to swipe(disc.left - 60 * d, disc.top + 12 * d, -80), "margin" to swipe(disc.right + 12 * d, disc.center.y, -80), "above" to swipe(disc.center.x, disc.top - 14 * d, 80),
+            "below" to swipe(disc.center.x, disc.bottom + 14 * d, -80), "keys" to swipe(disc.left - 20 * d, disc.bottom - 20 * d, 80), "long" to swipe(disc.center.x, disc.center.y, -140))
+        org.junit.Assert.assertEquals(mapOf("title" to "Current book", "margin" to "Current book", "above" to "The Moons", "below" to "Current book", "keys" to "The Moons", "long" to "Sunday soul"), got)
+        // With no favorites yet the record gives a little and goes back. Home's own swipes are where they were.
+        shelf = Shelf(); rule.waitForIdle()
+        org.junit.Assert.assertEquals("", swipe(disc.center.x, disc.center.y, -80))
+        org.junit.Assert.assertEquals("Apps", swipe(disc.center.x, disc.bottom + 300 * d, -160))
+        org.junit.Assert.assertEquals("shade", swipe(60 * d, disc.center.y, 160))
     }
     @Test fun musicAsk() = music("56-music-late", false, true) { it.copy(now = at(12, 58), playing = it.playing!!.copy(title = "A Very Long Track Title (Live, 1974)", artist = "The Orchestra of the Whole City")) }
     @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)

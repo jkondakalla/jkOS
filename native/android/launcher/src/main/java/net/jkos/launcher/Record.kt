@@ -1,12 +1,8 @@
 package net.jkos.launcher
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -14,7 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
@@ -26,7 +22,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import net.jkos.launcher.tonearm.Disc
 import net.jkos.launcher.tonearm.Shelf
 import androidx.compose.foundation.layout.Box
@@ -156,16 +151,15 @@ fun TransportKey(what: Press, mark: Dp = 18.dp, width: Dp = 48.dp, align: Alignm
 
 /**
  * The record beside the clock, always there: the disc on the right edge, what's on it to its left,
- * and back and skip under that. A tap plays and pauses, a swipe up or down goes through the
+ * and back and skip under that. A tap plays and pauses, a swipe up or down in its corner ([RecordSwipe]) goes through the
  * favorites, a hold opens them. It has [room] dp across and [high] down, and must not be taller
  * than the clock. Where the hour leaves too little room for words, the disc stands alone.
  */
 @Composable
-internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act: HomeActions) {
+internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act: HomeActions, swipe: RecordSwipe) {
     val ink = LocalInk.current
     val haptics = LocalHapticFeedback.current
     val actions by rememberUpdatedState(act)
-    val scope = rememberCoroutineScope()
     val disc = minOf(75.dp, high - 6.dp)
     val pitch = with(LocalDensity.current) { (disc + 14.dp).toPx() }
     // The one that's on, if it's no favorite, stands before them all.
@@ -173,13 +167,13 @@ internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act
     val ring: List<Disc?> = if (on >= 0) shelf.discs else listOf<Disc?>(null) + shelf.discs
     val home = maxOf(on, 0)
     var picked by remember { mutableStateOf<String?>(null) }
-    var held by remember { mutableStateOf(false) }
-    var stepped by remember { mutableStateOf(false) }
-    val slide = remember { Animatable(0f) }
+    val held = swipe.held
     val at = picked?.let { id -> ring.indexOfFirst { it?.fav?.id == id } }?.takeIf { it >= 0 } ?: home
     val here by rememberUpdatedState(at)
     val live by rememberUpdatedState(ring)
-    fun step(by: Int) { stepped = true; picked = (here + by).mod(live.size).let { live[it]?.fav?.id }; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    fun step(by: Int) { picked = (here + by).mod(live.size).let { live[it]?.fav?.id }; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    val travel = with(LocalDensity.current) { 72.dp.toPx() }
+    SideEffect { swipe.travel = travel; swipe.many = ring.size > 1; swipe.step = ::step }
     // Let go, and left alone a moment: it starts. Back at the one that's on, nothing does.
     LaunchedEffect(picked, held) {
         if (held || picked == null) return@LaunchedEffect
@@ -210,33 +204,14 @@ internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act
         }
         if (words) Spacer(Modifier.width(12.dp))
         Box(
-            Modifier.width(disc).fillMaxHeight()
-                .draggable(
-                    rememberDraggableState { dy ->
-                        scope.launch {
-                            var to = slide.value + dy
-                            if (to < -pitch / 2) { to += pitch; step(1) } else if (to > pitch / 2) { to -= pitch; step(-1) }
-                            slide.snapTo(to)
-                        }
-                    },
-                    Orientation.Vertical, enabled = ring.size > 1,
-                    onDragStarted = { held = true; stepped = false },
-                    onDragStopped = { v ->
-                        // A short swipe is enough for one; a flick goes one further than the finger did.
-                        val y = slide.value; val little = if (stepped) pitch else pitch * 0.12f
-                        if (y < 0 && (y < -little || v < -pitch * 4)) { slide.snapTo(y + pitch); step(1) }
-                        else if (y > 0 && (y > little || v > pitch * 4)) { slide.snapTo(y - pitch); step(-1) }
-                        held = false
-                        slide.animateTo(0f, tween(180))
-                    },
-                ),
+            Modifier.width(disc).fillMaxHeight(),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.matchParentSize().clipToBounds(), contentAlignment = Alignment.Center) {
                 for (k in -1..1) {
-                    if (k != 0 && (ring.size < 2 || slide.value * k >= 0f)) continue
+                    if (k != 0 && (ring.size < 2 || swipe.at * k >= 0f)) continue
                     val i = (at + k).mod(ring.size)
-                    Record(if (own(i)) p.art else ring[i]!!.cover, false, disc, Modifier.graphicsLayer { translationY = slide.value + k * pitch },
+                    Record(if (own(i)) p.art else ring[i]!!.cover, false, disc, Modifier.graphicsLayer { translationY = (swipe.at + k) * pitch },
                         arm = false, mark = k == 0 && own(i) && !p.playing && !choosing)
                 }
             }

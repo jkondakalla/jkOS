@@ -269,7 +269,9 @@ permissions, Tonearm's guards, exported components, redirect filter, package vis
   - *Its listeners run in `:tonearm`*, so a fault there leaves Home up. They tell Home by small files
     (`WatchFiles`); the player on Home reads the sessions itself.
   - *The record on Home has no arm* (Jag's call; Tonearm's page keeps it). Tap plays and pauses, a swipe up or
-    down goes through the favorites and starts the one it is left on, a hold opens them (`Crate.kt`). `:tonearm`
+    down goes through the favorites and starts the one it is left on, a hold opens them (`Crate.kt`). Home itself
+    hands `RecordSwipe` every swipe that begins in the corner beside the clock, out to the screen's edge: a
+    gesture on the disc alone was missed by a thumb and opened Apps or the shade. `:tonearm`
     writes the last record and the last Audible book to files, so both can be resumed with their apps closed.
   - *Favorites* (`Favorites.kt`) are albums, artists and playlists in Plexamp, and the current Audible book.
     Plexamp documents no way to start one from outside, so `Starter` tries several, listens to its session for

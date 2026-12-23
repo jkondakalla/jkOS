@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -30,7 +34,7 @@ import java.util.Locale
  * moves, sizes or hides it; it only takes the face's colours and type. (Jag's call, 2026-12-21.)
  */
 @Composable
-fun Masthead(m: HomeModel, act: HomeActions) {
+internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
     val ink = LocalInk.current
     val c = m.config
     val t = Instant.ofEpochMilli(m.now).atZone(m.zone)
@@ -58,8 +62,12 @@ fun Masthead(m: HomeModel, act: HomeActions) {
             T(if (t.hour < 12) "AM" else "PM", Modifier.padding(start = 6.dp).standing(row, row * FOOT - 3.dp), size = 15.sp,
                 weight = FontWeight.SemiBold, color = ink.muted, spacing = 0.15.em)
         }
-        BoxWithConstraints(Modifier.weight(1f).height(with(LocalDensity.current) { 92.sp.toDp() }).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
-            if (m.playing != null) MastheadPlayer(m.playing, m.shelf, maxWidth.value, maxHeight, act) else MastheadInfo(m)
+        val near = with(LocalDensity.current) { 16.dp.toPx() }
+        // Out to the screen's edge, and a little past the band: that much a thumb misses by.
+        val zone = if (m.playing == null) Modifier else Modifier.onGloballyPositioned { val b = it.boundsInRoot(); swipe.zone = Rect(b.left, b.top - near, b.right + near * 1.5f, b.bottom + near) }
+        DisposableEffect(m.playing == null) { onDispose { swipe.zone = null } }
+        BoxWithConstraints(zone.weight(1f).height(with(LocalDensity.current) { 92.sp.toDp() }).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
+            if (m.playing != null) MastheadPlayer(m.playing, m.shelf, maxWidth.value, maxHeight, act, swipe) else MastheadInfo(m)
         }
     }
 }

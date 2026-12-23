@@ -302,6 +302,12 @@ class LogicTest {
         assertEquals("all failed: from the start", ids, Starter.order(null, ids.toSet(), ids))
     }
 
+    @Test fun aRecordHoldsThenSnaps() {
+        assertEquals(0f, snap(0f)); assertEquals(0.5f, snap(0.5f)); assertEquals(-0.5f, snap(-0.5f))
+        assertTrue("a third of the way barely moves it", snap(0.17f) < 0.06f)
+        for (t in listOf(-0.4f, -0.1f, 0.2f, 0.45f)) assertEquals(t, unsnap(snap(t)), 0.001f)
+    }
+
     @Test fun favoritesMove() {
         assertEquals(listOf(2, 3, 1), moved(listOf(1, 2, 3), 0, 2)); assertEquals(listOf(3, 1, 2), moved(listOf(1, 2, 3), 2, 0))
         assertEquals(listOf(1, 2), moved(listOf(1, 2), 0, 5))
