@@ -21,11 +21,16 @@ or delete its own backups. This is the property everything else is arranged arou
 **Reads a ZFS snapshot, never the live dataset.** The payload is SQLite. Copying a live `.db`
 without its `-wal` gives a torn or stale database that looks fine until the day you restore it.
 A snapshot is atomic across `.db` + `-wal` + `-shm`, so consistency is structural rather than
-lucky.
+lucky. ⚠️ Every app's data directory is a dataset of its own, and an empty directory in its parent's
+snapshot, so the script reads each one's snapshot of the same name.
+
+**A missing database is a failure.** After each pull, every `*.db` on the live tree must be in the
+copy, or the run stops and names it.
 
 **The key is read-only and shell-less.** Its `authorized_keys` entry forces
-`rrsync -ro /mnt/Luna/Backends/.zfs/snapshot` under `restrict`: no pty, no forwarding, no writes,
-and no reads outside the snapshot tree. It carries no passphrase on purpose — a passphrase breaks
+`rrsync -ro /mnt/Luna/Backends` under `restrict`: no pty, no forwarding, no writes, and no reads
+outside that tree. (It covers the tree and not one snapshot folder because each app's data is its
+own ZFS dataset with its own snapshots.) It carries no passphrase on purpose — a passphrase breaks
 unattended backup, and what the key grants is read access to data that leaves here encrypted.
 
 **Encrypted at rest, and it fails closed.** The archive contains password hashes, **TOTP
@@ -34,48 +39,33 @@ private key**. This drive is unencrypted ext4, so a stolen or discarded disk wou
 over every user's second factor. If the GPG key is missing the script **refuses to run** rather
 than writing that in the clear.
 
-## Setup — two commands, both yours to run
-
-Everything else is already in place. These two need your hands: one writes to the NAS, one needs
-a passphrase only you should know.
-
-**1 · Authorise the restricted key on the NAS.**
+## Setup
 
 ```bash
-printf 'command="/usr/bin/rrsync -ro /mnt/Luna/Backends/.zfs/snapshot",restrict %s\n' \
-  "$(cat ~/.ssh/jkos_backup.pub)" \
-| ssh truenas_admin@192.168.1.108 'cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+infra/backup/setup.sh
 ```
 
-**2 · Create the backup encryption key.** Choose a real passphrase and **store it in your password
-manager** — it is the only thing standing between a stolen disk and every user's 2FA seed, and a
-backup you cannot decrypt is not a backup.
+It authorises the key on the NAS, gives the NAS login read access to the few files it can't read,
+creates the encryption key, installs the daily timer, takes the first backup and restores it as a
+test. Finished steps are skipped, so it is safe to run again. It needs you for two things: **a
+passphrase you choose** (put it in your password manager: without it no backup can be opened) and
+perhaps the NAS password.
 
-```bash
-gpg --quick-generate-key 'jkos-backup@emily' default default never
-```
-
-**Then install the timer and take the first backup:**
-
-```bash
-/media/jag/The\ Forge/jkOS/infra/backup/install.sh
-systemctl --user start jkos-backup.service
-cat /media/jag/The\ Forge/jkos-backups/last-run.txt
-```
+Then export the encryption key and keep it off this PC. The script prints the command.
 
 ## What it produces
 
 ```
 jkos-prod-YYYYMMDD-HHMM.tar.gz.gpg      daily, keep 30   ~8.7 MB   ← the irreplaceable half
 jkos-ssl-YYYYMMDD-HHMM.tar.gz.gpg       daily, keep 30   ~3 KB
-jkos-staging-YYYYMMDD-HHMM.tar.gz.gpg   Sundays, keep 4  ~31 GB    ← reproducible test data
+jkos-staging-YYYYMMDD-HHMM.tar.gz.gpg   daily, keep 7               ← what you use today
 backup.log                              append-only run log
 last-run.txt                            status=OK|FAILED + snapshot + free space
                                         (read by jkos-backup-alert.sh — see Alerting)
 ```
 
-Staging is bulky and reproducible, so it runs weekly with shallow retention. Set
-`JKOS_INCLUDE_STAGING=never` to drop it entirely, or `always` for daily.
+Staging holds real listening and audiobook progress, so it is backed up daily too. Set
+`JKOS_INCLUDE_STAGING=never` to leave it out.
 
 ## Restore
 
@@ -105,14 +95,10 @@ hypothetical here. The watcher below was first run on 2026-09-10 and its very fi
 FAILED: last run at 2026-08-26T15:04:08-05:00 failed: no gpg public key for 'jkos-backup@emily'
 ```
 
-**There is no backup.** The SSH keypair exists (`~/.ssh/jkos_backup`, 2026-08-26), the script ran
-once by hand that afternoon, it refused correctly on the missing GPG key — and then the timer was
-never installed, so `systemctl --user list-timers` lists nothing and nothing has run since.
-`jkos-backups/` holds a log and a status file and zero archives.
-
-That is the shape this alerter exists for, and it is worth noticing which half caught it: there was
-no failing unit to hook, because there was no unit. The `--check` half — which asks the ARTIFACT
-how old it is rather than asking a process how it went — is the only thing that could have.
+The script had run once by hand, refused correctly on the missing GPG key, and no timer was ever
+installed. No unit had failed, because there was no unit. Only the `--check` half, which asks the
+ARTIFACT how old it is, could have caught that. (As of 2026-12-22 no backup has succeeded yet:
+`setup.sh` is waiting to be run.)
 
 `jkos-backup-alert.sh` is the part that reads it, wired as two units because the failure shapes
 have nothing in common:
@@ -147,15 +133,21 @@ and the desktop notification are the half that needs nobody's permission.
 
 ## Restore drill
 
-Test a real restore at least once, and after any change to this pipeline. The drill is: decrypt
-the newest `jkos-prod` archive into a scratch directory, point a local BeigeBoard at the restored
-`.db`, and confirm it opens and the row counts look right. **A backup that has never been restored
-is a hypothesis.**
+```bash
+infra/backup/restore-drill.sh
+```
+
+It decrypts the newest archives into memory, opens every database with its `-wal` and checks it.
+Nothing is written to disk. `setup.sh` runs it once; run it again after any change here. **A backup
+that has never been restored is a hypothesis.**
+
+`selftest.sh` runs the real backup script against a stand-in NAS in a scratch directory, including
+the ways it must refuse.
 
 ## Tuning
 
 Every knob is an environment variable read by the script: `JKOS_NAS_HOST`, `JKOS_BACKUP_KEY`,
-`JKOS_BACKUP_DEST`, `JKOS_BACKUP_GPG`, `JKOS_DAILY_KEEP`, `JKOS_WEEKLY_KEEP`,
+`JKOS_BACKUP_DEST`, `JKOS_BACKUP_GPG`, `JKOS_DAILY_KEEP`, `JKOS_STAGING_KEEP`,
 `JKOS_INCLUDE_STAGING`. Optional extra hardening: add `from="<this machine's IP>"` to the
 `authorized_keys` entry. Left off by default because a DHCP change would silently stop the backup,
 and availability beats a marginal restriction on an already read-only key.

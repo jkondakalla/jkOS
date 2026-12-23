@@ -5,8 +5,7 @@ No `sqlite-vec`. ALGORITHMS.md §4 already records why: it is a port target, not
 a speed need. 15,326 vectors is tens of megabytes and one matmul (Trap 18), so
 the extension would buy nothing and cost a line of the dependency budget. What
 matters instead is the SHAPE — `local_vectors` is the table name
-`apps/lazuros/deployment.jag.json`'s embedding slot already declares, so
-LazurOS L3.6 (sub-task library dedup) becomes a lift rather than a rewrite.
+a future AI app can reuse, so library dedup becomes a lift rather than a rewrite.
 
 Three tables carry the pipeline, plus one that carries its bookkeeping:
 
@@ -454,8 +453,7 @@ def put_vector(conn, track_id, vec, model, revision=None, recipe=None):
     §8.5 may well try more than one encoder before M4 settles the question, and
     "which model produced this vector" is then a property of the vector.
 
-    `recipe` (§8.6) is checked, not stored per row: `local_vectors` is the shape
-    `apps/lazuros/deployment.jag.json` already declares, and growing a column
+    `recipe` (§8.6) is checked, not stored per row: `local_vectors` is a fixed shape, and growing a column
     onto the port target to record something that is constant across a run would
     cost more than the `meta` key it lives in instead.
     """

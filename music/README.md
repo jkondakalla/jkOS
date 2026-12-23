@@ -406,9 +406,8 @@ remaining 6,326. A separate progress file could go out of sync with the index; t
 
 ### Why `local_vectors` has that name
 
-`apps/lazuros/deployment.jag.json`'s embedding slot already declares
-`"table": "local_vectors"`. Matching the name and shape costs nothing now and makes LazurOS's
-sub-task library deduplication a lift rather than a rewrite later.
+A future AI app can reuse the same `local_vectors` table name and shape, which makes
+library deduplication a lift rather than a rewrite later.
 
 ---
 

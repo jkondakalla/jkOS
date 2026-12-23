@@ -30,7 +30,10 @@ a re-delivery. It cannot reach a user's data, which is the property the confinem
 
 ---
 
-## Setup — four steps, and the NAS ones are Jag's
+## Setup
+
+`infra/music-analysis/setup.sh` runs steps 1–3 below in order and skips what is done. Then restart the
+KourOS container. The steps, if you'd rather do them by hand:
 
 **1 · Create the dataset on the NAS, before deploying.** ⚠️ Order matters: a deploy first
 makes Docker auto-create `/mnt/Luna/jkos-analysis` as an empty *root-owned plain directory*,
