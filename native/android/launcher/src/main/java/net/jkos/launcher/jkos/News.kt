@@ -150,7 +150,8 @@ internal fun parseStory(o: JSONObject): Story? {
     if (str(o, "id").isEmpty() || str(o, "title").isEmpty() || !openable(url)) return null
     return Story(o.getString("id"), o.getString("title"), str(o, "summary"), url, str(o, "source"), time(o, "at") ?: return null, o.optInt("sources", 1), o.optBoolean("report"))
 }
-internal fun parseStories(a: JSONArray): List<Story> = a.each(::parseStory)
+/** Every list comes through here, the one kept on the phone too: what isn't a headline goes no further. */
+internal fun parseStories(a: JSONArray): List<Story> = a.each(::parseStory).filter { isHeadline(it.title, it.source) }
 internal fun storyJson(s: Story): JSONObject = JSONObject().put("id", s.id).put("title", s.title).put("summary", s.summary).put("url", s.url)
     .put("source", s.source).put("at", Instant.ofEpochMilli(s.at).toString()).put("sources", s.sources).put("report", s.report)
 

@@ -21,6 +21,23 @@ class NewsTest {
     private fun story(id: String, title: String = "Harbor bridge closes for repairs", source: String = "AP News", age: Long = hour) =
         Story(id, title, "", "https://example.com/$id", source, now - age)
 
+    // Names of pages as Google News really listed them on 2026-12-24, and that day's real headlines nearest to them.
+    private val pages = listOf("U.S. News: Top U.S. News Today", "NFL Scores, News & Stats | Latest Super Bowl News", "NHL Scores, News & Stats | Latest NHL News", "Baltimore Ravens",
+        "Football", "Food & Recipes", "Benjamin Netanyahu", "General news", "Oil and gas industry", "Connecticut Huskies men's basketball", "Sports - Europe", "AP News", "Download now", "",
+        "Carolina Panthers Sports News & Analysis", "Latest News From Around the World", "The Best of the Week in Photos", "Middle East and north Africa")
+    private val real = listOf("AI can help manage your finances. Banks have concerns", "Iran-backed Houthis hit Saudi skyscraper", "The complicated politics of Clint Eastwood", "2027: The year of unfinished wars?",
+        "COMMENTARY: Law firm recruiting's 'worst nightmare': A $5.9 million Proskauer hire gone wrong", "£50k reward offered in hunt for ex-minister's stolen medals", "Doumbe charges Paul at chaotic weigh-in",
+        "EXCLUSIVE: GTCR nears deal to acquire Applied Systems, sources say", "US and China agree to extend their trade truce for 6 months until July")
+
+    @Test fun `a page's name is never a headline, from the feed or from what the phone kept`() {
+        val feed = "<rss><channel>" + (pages + real).mapIndexed { i, t -> item("${t.replace("&", "&amp;")} - AP News", "https://news.google.com/$i") }.joinToString("") + "</channel></rss>"
+        assertEquals(real, Wire.parse(feed, "AP News", now).map { it.title })
+        for ((name, _) in Wire.FEEDS) assertEquals(name, real, parseStories(JSONArray((pages + real).mapIndexed { i, t -> storyJson(story("s$i", t, name)) })).map { it.title })
+        // An outlet that writes in capitals keeps its headlines.
+        assertTrue(isHeadline("Senate Passes Farm Bill After Long Night", "Variety"))
+        assertTrue("AP is asked for its articles", "site:apnews.com/article+" in Wire.FEEDS.first { it.first == "AP News" }.second)
+    }
+
     @Test fun `every outlet is a dot of its own on the page`() {
         for (n in 1..31) net.jkos.launcher.outlets(n).let { assertEquals(n, it.size); assertEquals("none on another", n, it.toSet().size) }
         assertEquals("no more than there is sky for", 31, net.jkos.launcher.outlets(200).size)

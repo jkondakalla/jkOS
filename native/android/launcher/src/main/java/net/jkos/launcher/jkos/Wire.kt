@@ -20,6 +20,21 @@ data class Story(
 internal fun openable(url: String?): Boolean = url != null && url.length < 2048 && Regex("^https://[^\\s/@]+(/\\S*)?$").matches(url)
 
 /**
+ * Whether [title] is a story's, not a page's. Google News lists an outlet's topic and section pages
+ * beside its articles, with today's date on them ("U.S. News: Top U.S. News Today", "Baltimore Ravens").
+ * What tells them apart is how they are written, not a list of their names: the outlets in [Wire.FEEDS]
+ * write a headline as a sentence, so it has a word of its own in lowercase, and a page's name has none.
+ * An outlet that capitalizes its headlines is AngelOS's to judge, which knows where each was read.
+ */
+internal fun isHeadline(title: String, source: String): Boolean {
+    if (Wire.FEEDS.none { it.first == source }) return title.isNotBlank()
+    val words = title.trim().split(Regex("\\s+"))
+    return words.size >= 5 && words.any { w -> w.trimStart('"', '\'', '“', '‘', '(').firstOrNull()?.isLowerCase() == true && w.filter { it.isLetter() } !in LITTLE }
+}
+/** Lowercase in a page's name too ("Middle East and north Africa"). */
+private val LITTLE = "a an and as at but by for from in into is it its of off on or over per than the to up via vs with without north south east west".split(' ').toSet()
+
+/**
  * The headlines without AngelOS: four public feeds, read straight from the phone, for as long as the
  * suite has no answer (signed out, not deployed, no way home). No reports here, only headlines.
  * AP and Reuters publish no feed, so theirs are Google News' for the one site. No token goes out:
@@ -28,9 +43,9 @@ internal fun openable(url: String?): Boolean = url != null && url.length < 2048 
 internal object Wire {
     private fun google(site: String) = "https://news.google.com/rss/search?q=site:$site+when:1d&hl=en-US&gl=US&ceid=US:en"
 
-    /** Name to feed, the most trusted first. */
+    /** Name to feed, the most trusted first. AP's topic pages are in its feed as well, so it is asked for its articles. */
     val FEEDS = listOf(
-        "AP News" to google("apnews.com"), "Reuters" to google("reuters.com"),
+        "AP News" to google("apnews.com/article"), "Reuters" to google("reuters.com"),
         "BBC" to "https://feeds.bbci.co.uk/news/rss.xml", "NPR" to "https://feeds.npr.org/1001/rss.xml",
     )
 
@@ -66,8 +81,7 @@ internal object Wire {
                 inItem = false
                 val head = plain(title).removeSuffix(" - $source").trim()
                 val at = runCatching { ZonedDateTime.parse(date, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
-                // Fewer than four words is a section's name, not news.
-                if (openable(link) && at != null && now - at < DAY && head.split(' ').size >= 4)
+                if (openable(link) && at != null && now - at < DAY && isHeadline(head, source))
                     // Google's description is only the headline again.
                     out += Story("w" + head.lowercase(Locale.US).hashCode().toUInt().toString(36), head, if ("news.google.com" in link) "" else plain(about), link, source, minOf(at, now))
             }
