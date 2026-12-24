@@ -440,6 +440,21 @@ class ScreensTest {
         rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
         day(nowDay).assertExists()
     }
+    // One finger, never lifted: through the days to the last, against the end, and back to today.
+    @Test fun weatherSwipeThereAndBack() = line("jkos", false) {
+        fun name(d: Long) = today.plusDays(d).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)
+        fun move(dy: Int, times: Int) = repeat(times) { rule.onRoot().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, dy.dp.toPx())) }; rule.waitForIdle() }
+        val at = day(nowDay).fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(at) }
+        move(-8, 7); day("${name(1)}: Cloudy, 30° to 45°").assertExists()
+        move(-8, 6); day("${name(2)}: Drizzle, 41° to 55°").assertExists()
+        move(-8, 15); day("${name(2)}: Drizzle, 41° to 55°").assertExists()
+        // However far past the end, the way back begins at once.
+        move(8, 5); day("${name(1)}: Cloudy, 30° to 45°").assertExists()
+        move(8, 6); day(nowDay).assertExists()
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); day(nowDay).assertExists()
+    }
     private fun holdDay(name: String, face: String, deck: Boolean, share: Float, events: Int = 0) = line(face, deck, events) {
         day(nowDay).performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(700); rule.waitForIdle()

@@ -48,8 +48,8 @@ internal class RecordSwipe {
         finger += dy / travel
         while (many && finger < -0.5f && can(1)) { finger += 1f; go(1) }
         while (many && finger > 0.5f && can(-1)) { finger -= 1f; go(-1) }
-        // Nowhere to go: it gives a little.
-        if (!many || !can(if (finger < 0) 1 else -1)) { finger = finger.coerceIn(-0.5f, 0.5f); at = finger * 0.2f; return }
+        // Nowhere to go: it gives a little. At an end the finger is held close, so that turning round works at once.
+        if (!many || !can(if (finger < 0) 1 else -1)) { val far = if (many) 0.15f else 0.5f; finger = finger.coerceIn(-far, far); at = finger * (0.1f / far); return }
         at = snap(finger)
     }
 

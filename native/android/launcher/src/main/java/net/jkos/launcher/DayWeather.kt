@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,7 @@ internal fun DayAndWeather(m: HomeModel, act: HomeActions, l: Lines, inner: Floa
     var picked by remember(m.visit, date) { mutableIntStateOf(0) }
     val i = picked.coerceIn(0, maxOf(days.lastIndex, 0))
     val hours = remember(m.weather, i, days, m.now) { days.getOrNull(i)?.let { hoursOf(m.weather?.hours.orEmpty(), it.date, m.now, m.zone) }.orEmpty() }
+    val shown by rememberUpdatedState(hours)
     val rows = dayRows(m, act)
 
     val peek = remember { Peek() }
@@ -155,9 +157,10 @@ internal fun DayAndWeather(m: HomeModel, act: HomeActions, l: Lines, inner: Floa
                             if (i < days.lastIndex) CustomAccessibilityAction("Next day") { picked = i + 1; true } else null,
                             if (i > 0) CustomAccessibilityAction("Previous day") { picked = i - 1; true } else null)
                     }
-                    .pointerInput(hours.size > 1, hours.size) {
+                    // Never keyed on the hours: another day has another number of them, and the finger would be dropped on the way there.
+                    .pointerInput(Unit) {
                         val inset = INSET.dp.toPx()
-                        fun at(x: Float) = ((x - inset) / (size.width - 2 * inset) * hours.lastIndex).coerceIn(0f, hours.lastIndex.toFloat())
+                        fun at(x: Float) = maxOf(shown.lastIndex, 0).let { n -> ((x - inset) / (size.width - 2 * inset) * n).coerceIn(0f, n.toFloat()) }
                         awaitEachGesture {
                             // Taken from the first touch on, so neither Home's own hold nor its swipes answer too.
                             val down = awaitFirstDown(); down.consume()
@@ -165,7 +168,7 @@ internal fun DayAndWeather(m: HomeModel, act: HomeActions, l: Lines, inner: Floa
                             val first = try {
                                 withTimeout(viewConfiguration.longPressTimeoutMillis) { awaitVerticalTouchSlopOrCancellation(down.id) { c, over -> c.consume(); past = over } }
                             } catch (_: PointerEventTimeoutCancellationException) { held = true; null }
-                            if (held && hours.size > 1) {
+                            if (held && shown.size > 1) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 try {
                                     peek.at = at(down.position.x)
