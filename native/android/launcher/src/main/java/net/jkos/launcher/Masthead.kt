@@ -40,10 +40,9 @@ private val BAND = 81.dp
  * moves, sizes or hides it; it only takes the face's colours and type. (Jag's call, 2026-12-21.)
  */
 @Composable
-internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
+internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe, peek: NewsPeek = remember { NewsPeek() }) {
     val ink = LocalInk.current
     val t = Instant.ofEpochMilli(m.now).atZone(m.zone)
-    val peek = remember { NewsPeek() }
     // Date tape and the headline running by, on a rule.
     Row(verticalAlignment = Alignment.CenterVertically) {
         val date = t.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US) + " " +
@@ -54,10 +53,9 @@ internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
             .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
             T(date, size = 19.sp, weight = FontWeight.SemiBold, role = Role.Title, fx = Fx.Knockout, color = if (ink.dark) ink.paper else ink.onInk)
         }
-        m.headline?.let { s -> Headline(s, m.stories, peek, Modifier.weight(1f).height(tab), { act.article(s.url) }, act::headline, act::news) }
+        m.headline?.let { s -> Headline(s, m.stories, peek, Modifier.weight(1f).height(tab), { act.article(s.url) }, act::news) }
     }
-    Box(Modifier.fillMaxWidth().height(2.dp).background(ink.ink))
-    NewsCard(peek, m.now)
+    Box(Modifier.fillMaxWidth().height(2.dp).background(ink.ink).onGloballyPositioned { peek.rule = it.boundsInRoot() })
 
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
         Row(Modifier.tap(onClick = act::clock), verticalAlignment = Alignment.Bottom) {

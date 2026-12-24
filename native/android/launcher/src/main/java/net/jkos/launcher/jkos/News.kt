@@ -72,29 +72,19 @@ object News {
     fun beat(now: Long, every: Int, following: Boolean) {
         if (headline != null && now - since in 0 until every * 60_000L) return
         if (job?.isActive == true) return
-        val was = since
         job = scope.launch {
             if (now - fetchedAt !in 0 until FRESH && now - triedAt !in 0 until RETRY) {
                 triedAt = now
                 runCatching { withContext(Dispatchers.IO) { gather(now, following) } }.onSuccess { (l, f) -> stories = l; from = f; fetchedAt = now }
             }
-            // The person picked one meanwhile: that one stays.
-            if (since > was) return@launch
             val next = pickHeadline(stories, shown, headline?.id, now)
             if (next == null) { if (headline?.let { now - it.at >= OLD } == true) headline = null; return@launch }
-            show(next, now)
+            headline = next; since = now
+            shown = shown.filterValues { now - it < AGAIN } + (next.id to now)
+            val o = JSONObject().put("stories", JSONArray(stories.take(40).map(::storyJson))).put("at", fetchedAt).put("since", since)
+                .put("from", from.name).put("headline", next.id).put("shown", JSONObject(shown))
+            withContext(Dispatchers.IO) { runCatching { Auth.store.writePref("news", o.toString()) } }
         }
-    }
-
-    /** The person let go on [s]: it is the headline, and has its own full turn. */
-    fun pick(s: Story, now: Long) { scope.launch { show(s, now) } }
-
-    private suspend fun show(next: Story, now: Long) {
-        headline = next; since = now
-        shown = shown.filterValues { now - it < AGAIN } + (next.id to now)
-        val o = JSONObject().put("stories", JSONArray(stories.take(40).map(::storyJson))).put("at", fetchedAt).put("since", since)
-            .put("from", from.name).put("headline", next.id).put("shown", JSONObject(shown))
-        withContext(Dispatchers.IO) { runCatching { Auth.store.writePref("news", o.toString()) } }
     }
 
     /** Settings changed: the next beat starts over. */
@@ -147,12 +137,9 @@ internal fun pickHeadline(stories: List<Story>, shown: Map<String, Long>, curren
     return fresh.firstOrNull { s -> shown[s.id]?.let { now - it >= AGAIN } ?: true } ?: fresh.firstOrNull { it.id != current } ?: fresh.firstOrNull()
 }
 
-/** What a hold on the headline goes through: the day's best, [on] always among them. */
-internal fun peekable(stories: List<Story>, on: Story?, now: Long, n: Int = 8): List<Story> {
-    if (on == null) return emptyList()
-    val best = stories.filter { now - it.at < OLD }.take(n)
-    return if (best.any { it.id == on.id }) best else listOf(on) + best.take(n - 1)
-}
+/** What a hold on the headline lets down: [on], the headline itself, then the day's best. */
+internal fun peekable(stories: List<Story>, on: Story?, now: Long, n: Int = 10): List<Story> =
+    if (on == null) emptyList() else (listOf(on) + stories.filter { it.id != on.id && now - it.at < OLD }).take(n)
 
 private fun time(o: JSONObject, k: String): Long? = runCatching { Instant.parse(o.getString(k)).toEpochMilli() }.getOrNull()
 private fun <T> JSONArray?.each(f: (JSONObject) -> T?): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { i -> optJSONObject(i)?.let(f) }

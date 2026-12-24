@@ -29,8 +29,8 @@ class NewsTest {
         assertEquals("back after six hours", "a", pickHeadline(l, mapOf("a" to now - 6 * hour, "b" to now - hour), "b", now)?.id)
         assertEquals("all shown: still a change", "b", pickHeadline(l, l.associate { it.id to now - hour }, "a", now)?.id)
         assertNull(pickHeadline(listOf(story("c", age = 25 * hour)), emptyMap(), null, now))
-        assertEquals("held: the headline is among them, old ones aren't", listOf("a", "b", "d"), peekable(l, l.first { it.id == "b" }, now).map { it.id })
-        assertEquals("one that fell off the list leads", listOf("z", "a", "b"), peekable(l, story("z"), now, 3).map { it.id })
+        assertEquals("held: the headline first, then the best, none a day old", listOf("b", "a", "d"), peekable(l, l.first { it.id == "b" }, now).map { it.id })
+        assertEquals("one that fell off the list still leads", listOf("z", "a", "b"), peekable(l, story("z"), now, 3).map { it.id })
     }
 
     private fun item(title: String, link: String, date: String = "Wed, 23 Dec 2026 17:00:00 GMT", about: String = "") =

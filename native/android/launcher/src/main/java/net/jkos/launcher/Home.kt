@@ -131,7 +131,7 @@ data class HomeModel(
     val shelf: Shelf = Shelf(),
     /** The news beside the date; null with it switched off, or before there is any. */
     val headline: Story? = null,
-    /** What a hold on the headline goes through, the headline among them. */
+    /** What a hold on the headline lets down, the headline first. */
     val stories: List<Story> = emptyList(),
     /** The record app is on its way: started, and not heard yet. */
     val waking: Boolean = false,
@@ -164,8 +164,6 @@ interface HomeActions {
     fun favorites() {}
     fun article(url: String) {}
     fun news() {}
-    /** This one beside the date from now on, for its turn. */
-    fun headline(s: Story) {}
     /** The room Home was drawn in, upright. */
     fun measured(room: HomeRoom) {}
 }
@@ -209,7 +207,6 @@ fun HomeScreen(a: MainActivity) {
     HomeView(model, object : HomeActions {
         override fun article(url: String) { a.intent(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         override fun news() = a.openNews()
-        override fun headline(s: Story) = News.pick(s, System.currentTimeMillis())
         override fun open(key: String) = a.open(key)
         override fun hold(key: String) = a.appSheet(key, fromHome = true)
         override fun drawer() { a.screen = Screen.Drawer }
@@ -284,7 +281,9 @@ fun HomeView(m: HomeModel, act: HomeActions) {
     var settling by remember { mutableStateOf<Job?>(null) }
     var root by remember { mutableStateOf(Offset.Zero) }
     val wide = screen.screenWidthDp > screen.screenHeightDp
+    val peek = remember { NewsPeek() }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -323,7 +322,7 @@ fun HomeView(m: HomeModel, act: HomeActions) {
             var left by remember { mutableFloatStateOf(0f) }
             val blocks = c.blocks
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Masthead(m, act, record)
+                Masthead(m, act, record, peek)
                 BoxWithConstraints(Modifier.weight(1f)) {
                     val room = maxHeight.value
                     SideEffect { left = room }
@@ -346,7 +345,7 @@ fun HomeView(m: HomeModel, act: HomeActions) {
                 Footer(act)
             }
         } else {
-            Masthead(m, act, record)
+            Masthead(m, act, record, peek)
             BoxWithConstraints(Modifier.weight(1f)) {
                 val room = HomeRoom(maxHeight.value, lines)
                 SideEffect { actions.measured(room) }
@@ -360,6 +359,8 @@ fun HomeView(m: HomeModel, act: HomeActions) {
             Spacer(Modifier.height(10.dp))
             Footer(act)
         }
+    }
+    NewsList(peek, m, act)
     }
 }
 

@@ -35,6 +35,7 @@ import net.jkos.launcher.tonearm.Shelf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import net.jkos.launcher.jkos.*
 import org.junit.Test
@@ -479,46 +480,67 @@ class ScreensTest {
     @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)
     fun weatherHoldLarge() = holdDay("104-weather-hold-large-text", "jkos", false, 0.7f)
 
-    // A hold on the headline tells it in full, sliding goes through the others, and the one let go on stays. A tap and a swipe are what they were.
-    private fun holdNews(name: String, face: String, deck: Boolean, dark: Boolean = false, to: Float = 0.2f) {
+    // A hold on the headline lets the top stories down; the finger goes on through them and each unfolds. It stays to be read, and closes on request.
+    private fun holdNews(name: String, face: String, deck: Boolean, dark: Boolean = false) {
         val c = Config(pinned = pinned.map { it.key }, styling = if (deck) "deck" else "journal").worn()
-        val did = mutableListOf<String>(); var on by mutableStateOf(paper[0])
+        val more = listOf("City council votes to widen the river path", "Rail strike called off after late talks", "Farmers report the best apple crop in ten years", "Chess title goes to a seventeen-year-old", "Library opens its doors all night for exams")
+            .mapIndexed { i, t -> story("m$i", t, "What it is about, in a sentence or two for number $i.", "NPR", 3, 240 + i) }
+        val all = paper + more
+        val did = mutableListOf<String>(); var visit by mutableStateOf(0)
         rule.setContent { Face(face, dark = dark, texture = c.texture, type = if (deck) c.type else "jkos", fx = c.fx, glass = c.glass) {
-            HomeView(model(c).copy(playing = song.copy(art = cover()), headline = on), object : HomeActions by NoActions {
-                override fun article(url: String) { did += url.takeLast(1) }
-                override fun headline(s: Story) { did += "pick " + s.id; on = s }
+            HomeView(model(c).copy(playing = song.copy(art = cover()), stories = all, visit = visit), object : HomeActions by NoActions {
+                override fun article(url: String) { did += url.substringAfterLast('/') }
+                override fun news() { did += "News" }
                 override fun shade() { did += "shade" }
                 override fun drawer() { did += "Apps" }
                 override fun holdPaper() { did += "paper" }
             })
         } }
-        fun line(s: Story) = rule.onNodeWithContentDescription("${s.source}: ${s.title}. Opens the article")
+        val line = rule.onNodeWithContentDescription("${paper[0].source}: ${paper[0].title}. Opens the article")
         fun wait(ms: Long = 700) = repeat(2) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
-        fun about(s: Story) = rule.onAllNodesWithText(s.summary).fetchSemanticsNodes().size
+        fun unfolded() = all.filter { rule.onAllNodesWithText(it.summary.ifBlank { "Tap to read it at ${it.source}" }).fetchSemanticsNodes().isNotEmpty() }.map { it.id }
+        fun root(f: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { rule.onRoot().performTouchInput(f) }
+        fun hold() { line.performTouchInput { down(center) }; wait() }
+        fun off(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x, y)
         rule.mainClock.autoAdvance = false
-        // Held where it came down, it is the headline's own story.
-        line(paper[0]).performTouchInput { down(center) }; wait()
-        org.junit.Assert.assertEquals("its own story first", 1, about(paper[0]))
+        hold()
+        org.junit.Assert.assertEquals("its own story first", listOf("a"), unfolded())
+        // Down the list in one go: every one that is there unfolds in turn, and always under the finger.
+        val seen = LinkedHashSet<String>()
+        val d = rule.density.density
+        for (y in 110..900 step 10) {
+            root { moveTo(off(width * 0.7f, y * d)) }; wait(300)
+            val id = unfolded().single(); seen += id
+            val b = rule.onAllNodesWithText(all.first { it.id == id }.title).fetchSemanticsNodes().last().boundsInRoot
+            if (y in 130..500) org.junit.Assert.assertTrue("$id under the finger at $y", y * d > b.top - 14 * d && y * d < b.top + 270 * d)
+        }
+        if (rule.density.fontScale == 1f) org.junit.Assert.assertEquals(all.map { it.id }, seen.toList()) else org.junit.Assert.assertEquals(all.map { it.id }.take(seen.size), seen.toList())
+        root { moveTo(off(width * 0.7f, 260 * d)) }; wait()
+        val on = unfolded().single()
+        root { up() }; wait()
         rule.onRoot().captureNode(out(name))
-        // Let go without sliding: it closes and nothing has changed.
-        rule.onRoot().performTouchInput { up() }; wait()
-        org.junit.Assert.assertEquals(0 to emptyList<String>(), about(paper[0]) to did.toList())
-        // Every story can be reached, whatever the place the finger began at.
-        line(paper[0]).performTouchInput { down(center) }; wait()
-        val seen = mutableSetOf<String>()
-        for (i in 0..40) { rule.onRoot().performTouchInput { moveTo(androidx.compose.ui.geometry.Offset(width * i / 40f, 300f)) }; wait(40); paper.filter { rule.onAllNodesWithText(it.title).fetchSemanticsNodes().size > (if (it == paper[0]) 1 else 0) }.forEach { seen += it.id } }
-        org.junit.Assert.assertEquals(paper.map { it.id }.toSet(), seen)
-        rule.onRoot().performTouchInput { moveTo(androidx.compose.ui.geometry.Offset(width * to, 300f)) }; wait()
-        rule.onRoot().captureNode(out("$name-slid"))
-        rule.onRoot().performTouchInput { up() }; wait()
-        val got = did.single().removePrefix("pick ")
-        org.junit.Assert.assertEquals(got, on.id); org.junit.Assert.assertNotEquals("a", got)
+        org.junit.Assert.assertEquals("it stays to be read", listOf(on), unfolded()); org.junit.Assert.assertEquals(emptyList<String>(), did)
+        // A new touch goes on from there, a tap unfolds another, and one on the unfolded opens it.
+        root { down(off(width * 0.5f, 300 * d)); repeat(10) { moveBy(off(0f, 12 * d)) }; up() }; wait()
+        org.junit.Assert.assertTrue(all.indexOfFirst { it.id == unfolded().single() } > all.indexOfFirst { it.id == on })
+        fun row(s: Story) = rule.onAllNodesWithText(s.title).let { it[it.fetchSemanticsNodes().lastIndex] }
+        row(paper[1]).performTouchInput { down(center); up() }; wait()
+        org.junit.Assert.assertEquals(listOf("b"), unfolded()); org.junit.Assert.assertEquals(emptyList<String>(), did)
+        row(paper[1]).performTouchInput { down(center); up() }; wait()
+        org.junit.Assert.assertEquals(listOf("b") to emptyList<String>(), did.toList() to unfolded())
         did.clear()
-        line(on).performTouchInput { down(center); up() }; wait()
-        org.junit.Assert.assertEquals(listOf(got), did)
-        did.clear()
-        line(on).performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, 20.dp.toPx())) }; up() }; wait()
-        org.junit.Assert.assertEquals(listOf("shade"), did)
+        // Closed by a touch beside it, by Back, by coming home, and by going back up to the line.
+        hold(); root { up() }; wait(); org.junit.Assert.assertEquals(listOf("a"), unfolded())
+        root { down(off(4 * d, 500 * d)); up() }; wait(); org.junit.Assert.assertEquals("beside", emptyList<String>(), unfolded())
+        hold(); root { up() }; wait(); androidx.test.espresso.Espresso.pressBack(); wait(); org.junit.Assert.assertEquals("Back", emptyList<String>(), unfolded())
+        hold(); root { up() }; wait(); visit++; wait(); org.junit.Assert.assertEquals("home", emptyList<String>(), unfolded())
+        hold(); root { moveTo(off(width * 0.7f, 300 * d)) }; wait(); root { moveTo(off(width * 0.7f, 30 * d)); up() }; wait(); org.junit.Assert.assertEquals("line", emptyList<String>(), unfolded())
+        hold(); root { up() }; wait(); rule.onNodeWithText("All the news ›").performTouchInput { down(center); up() }; wait()
+        org.junit.Assert.assertEquals(listOf("News"), did); did.clear()
+        // A tap and a swipe on the line are what they were.
+        line.performTouchInput { down(center); up() }; wait()
+        line.performTouchInput { down(center); repeat(8) { moveBy(off(0f, 20 * d)) }; up() }; wait()
+        org.junit.Assert.assertEquals(listOf("a", "shade"), did)
     }
     @Test fun newsHold() = holdNews("105-news-hold-journal", "jkos", false)
     @Test fun newsHoldDark() = holdNews("106-news-hold-journal-dark", "jkos", false, dark = true)
