@@ -3,8 +3,8 @@
 //
 // It reads the public feeds of about eighty outlets, works out which articles are about the same
 // event, and keeps one report per story made from its most reputable coverage. There is no feed of
-// one outlet's choosing and no picture from anyone's server: a reader's browser talks to AngelOS
-// alone until they open an article. It does not record what anyone reads.
+// one outlet's choosing, and this server fetches a story's picture itself: a reader's device talks
+// to AngelOS alone until they open an article. It does not record what anyone reads.
 const express = require('express');
 const path = require('node:path');
 const cookieParser = require('cookie-parser');
@@ -13,6 +13,7 @@ const { resolveIssuer, resolveCookieName } = require('@jkos/auth-middleware');
 const { CAPABILITIES, DATASETS, VIEWS, SECTIONS } = require('./docs');
 const { openDb } = require('./src/db');
 const { createDesk } = require('./src/desk');
+const { createPictures } = require('./src/pictures');
 const { createReports } = require('./src/reports');
 const { mentions, side } = require('./src/stories');
 
@@ -21,6 +22,8 @@ const BRIEF = 6;   // the stories whose reports are readied together
 
 const db = openDb(process.env.DB_PATH || path.join(__dirname, 'angelos.db'));
 const desk = createDesk({ db, feedsBase: process.env.ANGELOS_FEEDS_BASE });
+const { ANGELOS_FEEDS_BASE: pretend } = process.env;   // the smoke's own outlets
+const pictures = createPictures(pretend && ((url, o) => fetch(`${pretend}/picture?${encodeURIComponent(url)}`, o)));
 const reports = createReports({ db, table: desk.table, lazurosUrl: (process.env.LAZUROS_URL || '').trim().replace(/\/+$/, '') });
 
 const app = express();
@@ -48,7 +51,7 @@ function row(s) {
   const r = reports.saved(s.id);
   return {
     id: s.id, title: s.title, summary: (r?.how === 'written' && r.summary) || s.summary, url: s.url, source: s.source, at: iso(s.at), first_at: iso(s.first_at),
-    section: s.section, sources: s.sources, left: s.left, center: s.center, right: s.right, missed: s.missed, report: r?.how === 'written',
+    section: s.section, sources: s.sources, left: s.left, center: s.center, right: s.right, missed: s.missed, picture: s.picture?.name ?? null, report: r?.how === 'written',
   };
 }
 function settings(user) {
@@ -66,6 +69,13 @@ app.get('/api/stories', async (req, res) => {
   else if (SECTIONS.includes(view)) list = list.filter((s) => s.section === view);
   if (typeof req.query.q === 'string' && req.query.q.trim()) list = list.filter((s) => mentions(s, req.query.q.slice(0, 100)));
   res.json(list.slice(0, pageLimit(req.query.limit)).map(row));
+});
+
+// Bytes from an outlet, so nothing in them may run and nothing may guess they are something else.
+app.get('/api/picture/:id', async (req, res) => { // app-private: image bytes, not a dataset; the stories dataset's `picture` says which stories have one
+  const p = desk.find(req.params.id)?.picture, got = p && await pictures.read(p);
+  if (!got) return refuse(res, p ? 502 : 404, p ? 'UPSTREAM' : 'NOT_FOUND', p ? 'The outlet did not send its picture.' : 'That story has no picture.');
+  res.set({ 'Content-Type': got.type, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, max-age=86400' }).send(got.body);
 });
 
 app.get('/api/report/:id', async (req, res) => {

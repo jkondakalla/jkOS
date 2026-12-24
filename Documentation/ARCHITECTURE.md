@@ -342,6 +342,9 @@ articles that tell the same story, and keeps one report per story with its sourc
   PC. The server gathers up to a dozen sources, opens article pages only on hosts in `sources.js`'s
   `OPEN` list and only where `robots.txt` allows, and asks LazurOS's `write-report` with the reader's own
   session. With the AI off or out of reach the report is the outlets' own sentences, marked as such.
+- **A story's photo** is one its outlets put in their feeds: the headline's own outlet if it has one, else
+  the next most reputable, named in `picture`. `GET /api/picture/:id` fetches it, only from a host in
+  `sources.js`'s `PICTURES` list, so no outlet hears from a reader. One its outlet calls graphic is left out.
 - **AP and Reuters publish no feeds.** Their headlines come from Google News' feed for each site. The
   links pass through Google, and Google allows that feed for personal, non-commercial use only.
 - **Where an outlet leans** (`sources.js`) is an estimate typed in by hand, shown as one.

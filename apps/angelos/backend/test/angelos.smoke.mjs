@@ -18,7 +18,8 @@ const Database = require('better-sqlite3');
 const { DATASETS } = require('./docs.js');
 const { parseFeed } = require('./src/feeds.js');
 const { robotsAllow, articleText, allowedHost } = require('./src/pages.js');
-const { SOURCES, REPUTE, OPEN } = require('./src/sources.js');
+const { fetchPicture, pictureHost, sized } = require('./src/pictures.js');
+const { SOURCES, REPUTE, OPEN, PICTURES } = require('./src/sources.js');
 const { cluster, tell } = require('./src/stories.js');
 const { quoted } = require('./src/reports.js');
 
@@ -33,18 +34,21 @@ const READER = mkToken({ sub: 3, role: 'user', scope: ['angelos:read'], aud }), 
 
 // ── Made-up feeds: a judge's ruling everywhere, a tax vote only on the left, one lone recipe ──
 const ago = (min) => new Date(Date.now() - min * 60_000).toUTCString();
-const item = (title, summary, min, link = `https://news.example/${encodeURIComponent(title)}`) => `<item><title>${title}</title><description>${summary}</description><link>${link}</link><pubDate>${ago(min)}</pubDate></item>`;
+const item = (title, summary, min, link = `https://news.example/${encodeURIComponent(title)}`, more = '') => `<item><title>${title}</title><description>${summary}</description><link>${link}</link><pubDate>${ago(min)}</pubDate>${more}</item>`;
+const thumb = (url) => `<media:thumbnail width="240" url="${url}"/>`;
 const RULING = {
-  reuters: item('Judge blocks harbor dredging permit in Calder Bay', '', 50), bbc: item('Calder Bay harbor dredging blocked by judge', 'A judge blocked the Calder Bay harbor dredging permit on Tuesday. The port called it a setback.', 40),
+  reuters: item('Judge blocks harbor dredging permit in Calder Bay', '', 50), bbc: item('Calder Bay harbor dredging blocked by judge', 'A judge blocked the Calder Bay harbor dredging permit on Tuesday. The port called it a setback.', 40, undefined, thumb('https://ichef.bbci.co.uk/ace/standard/240/harbor.jpg')),
   fox: item('Judge halts Calder Bay harbor dredging permit', 'The dredging permit for Calder Bay harbor was halted.', 30), vox: item('Why a judge stopped the Calder Bay harbor dredging', 'The Calder Bay dredging permit, explained.', 20),
 };
 const LEFT = Object.fromEntries(['vox', 'slate', 'huffpost', 'npr', 'jacobin'].map((s, i) => [s, item(`Senate rejects windfall orchard tax amendment ${['again', 'narrowly', 'overnight', 'finally', 'Wednesday'][i]}`, 'The windfall orchard tax amendment failed in the Senate.', 60 + i)]));
-const extra = { espn: item('Lantern festival recipe for almond biscuits', 'Almonds, flour and patience.', 5) };
-const hits = [];
+const extra = { espn: item('Lantern festival recipe for almond biscuits', 'Almonds, flour and patience.', 5, undefined, thumb('https://192.168.1.214/printer.jpg')) };
+const hits = [], photos = [];
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]);
 let feedsUp = true;
 const feeds = createServer((req, res) => {
   const [, id, n] = req.url.split('/');
   hits.push(req.url);
+  if (id.startsWith('picture?')) { photos.push(decodeURIComponent(id.slice(8))); return res.writeHead(200, { 'content-type': 'text/html' }).end(JPEG); }
   if (!feedsUp) return res.writeHead(503).end();
   const body = n === '0' ? [RULING[id], LEFT[id], extra[id]].filter(Boolean).join('') : '';
   if (req.headers['if-none-match'] === `"${id}"`) return res.writeHead(304).end();
@@ -93,9 +97,25 @@ try {
   ok(robotsAllow(robots, '/news/a') && !robotsAllow(robots, '/private/x') && robotsAllow(robots, '/private/open/1') && !robotsAllow(robots, '/a.json') && !robotsAllow('User-agent: *\nDisallow: /', '/a'), 'robots.txt is obeyed, the longest rule winning');
   ok(articleText('<nav><p>Navigation that is long enough to be mistaken for an article.</p></nav><article><p>The council voted on Tuesday to close the bridge for repairs until May.</p><p>Sign up for our newsletter to get the best stories every single morning.</p></article>').join('|') === 'The council voted on Tuesday to close the bridge for repairs until May.', "only the article's own paragraphs are read");
 
+  // ── Pictures ───────────────────────────────────────────────────────────────
+  const pic = (x) => one(item('A headline long enough to keep', '', 1, undefined, x))?.picture;
+  ok(pic('<media:content url="https://a.example/big.jpg" width="4000"/><media:content url="https://a.example/mid.jpg?a=1&amp;b=2" width="1024"/><media:thumbnail url="https://a.example/s.jpg" width="75"/>') === 'https://a.example/mid.jpg?a=1&b=2', 'of the sizes a feed offers, the one that fits a phone');
+  ok(pic('<media:content url="https://a.example/v.m3u8" type="video/mp4"/><enclosure url="https://a.example/a.mp3" type="audio/mpeg"/>') === null, 'a film or a sound is no picture');
+  ok(pic('<content:encoded><![CDATA[<p><img src="https://a.example/in.jpg" alt="x"></p>]]></content:encoded>') === 'https://a.example/in.jpg', 'else the first one in its text');
+  ok(pic(`${thumb('https://a.example/x.jpg')}<media:description>GRAPHIC CONTENT - rescue workers at the site</media:description>`) === null, 'a picture its outlet warns of is not shown');
+  ok(!pic(thumb('javascript:alert(1)')) && !pic(thumb('https://u:p@a.example/x.jpg')), 'only a plain https address is kept');
+  ok(pictureHost('bbc', 'https://ichef.bbci.co.uk/x.jpg') && !['https://192.168.1.214/x.jpg', 'http://ichef.bbci.co.uk/x', 'https://ichef.bbci.co.uk:8443/x', 'https://x.ichef.bbci.co.uk/x', 'https://ichef.bbci.co.uk.evil.example/x', 'https://a57.foxnews.com/x', null].some((u) => pictureHost('bbc', u)) && !pictureHost('ap', 'https://apnews.com/x.jpg'), "a picture is fetched only from the outlet's own picture host");
+  const answers = (...l) => { const asked = []; return { asked, get: async (u) => { asked.push(u); return l[asked.length - 1]; } }; };
+  const fails = (a) => fetchPicture('bbc', 'https://ichef.bbci.co.uk/x.jpg', a.get).then(() => false, () => true);
+  const away = answers(new Response(null, { status: 302, headers: { location: 'http://192.168.1.214/' } }), new Response(JPEG));
+  ok(await fails(away) && away.asked.length === 1, 'and a redirect to anywhere else is not followed');
+  ok(await fails(answers(new Response('<script>alert(1)</script>'.repeat(20), { headers: { 'content-type': 'image/jpeg' } }))), 'a page that calls itself a picture is refused');
+  ok(await fails(answers(new Response(Buffer.concat([JPEG, Buffer.alloc(3_100_000)])))), 'and so is one too large');
+  ok(sized('https://ichef.bbci.co.uk/ace/standard/240/a/b.jpg') === 'https://ichef.bbci.co.uk/ace/standard/800/a/b.jpg', "BBC's stamp is asked for in a size worth showing");
+
   // ── The outlet table ───────────────────────────────────────────────────────
   const ids = new Set(SOURCES.map((s) => s.id));
-  ok(ids.size === SOURCES.length && [...REPUTE, ...Object.keys(OPEN)].every((id) => ids.has(id)), 'every ranked or readable outlet is in the table, once');
+  ok(ids.size === SOURCES.length && [...REPUTE, ...Object.keys(OPEN), ...Object.keys(PICTURES)].every((id) => ids.has(id)), 'every ranked or readable outlet is in the table, once');
   ok(SOURCES.every((s) => s.feeds.every((f) => f.url.startsWith('https://')) && [null, -2, -1, 0, 1, 2].includes(s.lean)), 'feeds are https and leanings on the scale');
   ok(['ap', 'usatoday'].every((id) => /site%3A[a-z.]+%2F(article|story)%20/.test(SOURCES.find((s) => s.id === id).feeds[0].url)), 'an outlet whose articles have a path is asked for those alone');
   ok(REPUTE[0] === 'ap' && REPUTE[1] === 'reuters', 'the wires come first');
@@ -118,6 +138,15 @@ try {
   ok(top.length === 3 && ruling?.sources === 4 && tax?.sources === 5, `three events make three stories (got ${JSON.stringify(top.map((s) => [s.title, s.sources]))})`);
   ok(ruling.source === 'Reuters' && ruling.left === 1 && ruling.center === 2 && ruling.right === 1, 'the wire leads, and the sides are counted by outlet');
   ok(/A judge blocked/.test(ruling.summary), 'with no line of its own from Reuters, the next best outlet\'s is used');
+  ok(ruling.picture === 'BBC' && tax.picture === null, 'the best outlet that has a picture lends it, and says whose it is');
+  ok(top.find((s) => s.source === 'ESPN').picture === null && !JSON.stringify(top).includes('192.168'), 'an address on the home network is no picture');
+  ok(photos.length === 0, 'and none is fetched until it is asked for');
+  const shot = () => fetch(`${BASE}/api/picture/${ruling.id}`, { headers: { Authorization: `Bearer ${A}` } });
+  const [p1, p2] = await Promise.all([shot(), shot()]);
+  ok(p1.status === 200 && Buffer.from(await p1.arrayBuffer()).equals(JPEG) && p1.headers.get('content-type') === 'image/jpeg', 'a picture comes through this server, called what its bytes are');
+  ok(p1.headers.get('x-content-type-options') === 'nosniff' && /sandbox/.test(p1.headers.get('content-security-policy')) && /private/.test(p1.headers.get('cache-control')), 'and nothing in it can run');
+  ok(p2.status === 200 && photos.join() === 'https://ichef.bbci.co.uk/ace/standard/800/harbor.jpg', 'two readers at once cost the outlet one request');
+  ok((await req('GET', `/api/picture/${tax.id}`)).status === 404 && (await req('GET', '/api/picture/nope')).status === 404 && (await req('GET', `/api/picture/${ruling.id}`, null)).status === 401, 'no picture is a 404, and no session is a 401');
   ok(tax.missed === 'right' && ruling.missed === null, 'a story one side skips says so');
   ok((await req('GET', '/api/stories?view=missed')).json.length === 1 && (await req('GET', '/api/stories?view=sports')).json[0]?.source === 'ESPN', 'views narrow the list');
   ok((await req('GET', '/api/stories?q=harbor%20judge')).json.length === 1 && (await req('GET', '/api/stories?view=nope')).status === 400, 'search needs every word, and an unknown view is refused');
@@ -163,6 +192,8 @@ try {
   ok(db.prepare("SELECT group_concat(name) AS n FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite%'").get().n.split(',').sort().join() === 'articles,feeds,reports,settings', 'there is no table of who read what');
   let refused = false; try { db.prepare("INSERT INTO articles (id, source, title, url, at) VALUES ('x', 'bbc', 't', 'javascript:1', 1)").run(); } catch { refused = true; }
   ok(refused, 'the database itself refuses a link that is not https');
+  let refused2 = false; try { db.prepare("INSERT INTO articles (id, source, title, url, at, picture) VALUES ('x', 'bbc', 't', 'https://a.example/', 1, 'http://192.168.1.214/')").run(); } catch { refused2 = true; }
+  ok(refused2, 'or a picture that is not');
   db.prepare("INSERT INTO articles (id, source, title, url, at) VALUES ('page', 'ap', 'U.S. News: Top U.S. News Today', 'https://news.google.com/p', ?)").run(Date.now());
   server.stop();
   feedsUp = false;
@@ -171,4 +202,10 @@ try {
   const again = (await req('GET', '/api/stories')).json;
   ok(again.length === 3 && again.find((s) => s.id === ruling.id)?.report === true, 'after a restart with the feeds down, the same stories and reports are there, and no page kept from before');
   ok(/feeds are failing/.test((await req('GET', '/health', null)).json?.degraded ?? ''), 'and health says the feeds are failing');
+  // A database from before there were pictures.
+  const old = join(tmp, 'old.db'), was = new Database(old);
+  was.exec("CREATE TABLE articles (id TEXT PRIMARY KEY, source TEXT NOT NULL, section TEXT, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, at INTEGER NOT NULL, story TEXT); CREATE TABLE feeds (url TEXT PRIMARY KEY, etag TEXT, modified TEXT, ok_at INTEGER, problem TEXT); INSERT INTO articles (id, source, title, url, at) VALUES ('x', 'bbc', 't', 'https://a.example/', 1); INSERT INTO feeds (url, etag) VALUES ('f', 'e')");
+  was.close();
+  const now = require('./src/db.js').openDb(old);
+  ok(now.prepare('SELECT picture FROM articles').get().picture === null && now.prepare('SELECT etag FROM feeds').get().etag === null, 'an older database keeps its articles, and its feeds are read again for their pictures');
 } catch (e) { crashed(e); } finally { done(); }

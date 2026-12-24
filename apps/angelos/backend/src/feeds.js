@@ -51,7 +51,26 @@ function isHeadline(title) {
   return words.length >= 5 && words.some((w) => /^["'“‘(]*\p{Ll}/u.test(w) && !LITTLE.has(w.replace(/[^\p{L}]/gu, '')));
 }
 
-/** [{ title, summary, url, at }] of one feed document. PURE. */
+const attr = (el, name) => entities(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]{0,4000})"|'([^']{0,4000})')`, 'i').exec(el)?.slice(1).find((v) => v !== undefined) ?? '');
+/* An outlet that warns of its own picture is believed. */
+const GRAPHIC = /\bgraphic (content|image|photo|warning)|\b(viewer|reader)s? discretion\b/i;
+const BEST_WIDTH = 1000;
+/** The address of the picture an article comes with, or null: the one nearest BEST_WIDTH of those the feed
+ *  offers as such, else the first in its text. Which hosts it may be fetched from is pictures.js's to say. PURE. */
+function pictureOf(x) {
+  if (GRAPHIC.test(x)) return null;
+  const found = [];
+  for (const m of x.matchAll(/<(media:content|media:thumbnail|enclosure)\s[^>]{1,6000}>/g)) {
+    const url = httpsUrl(attr(m[0], 'url')), kind = `${attr(m[0], 'type')} ${attr(m[0], 'medium')}`, width = Number(attr(m[0], 'width')) || 0;
+    if (!url || /video|audio/.test(kind) || /\.(m3u8|mp[34]|mov|gif|svg)(\?|$)/i.test(url) || (m[1] === 'enclosure' && !/image/.test(kind))) continue;
+    found.push({ url, off: width ? Math.abs(width - BEST_WIDTH) : m[1] === 'media:thumbnail' ? 900 : 500 });
+  }
+  if (found.length) return found.sort((a, b) => a.off - b.off)[0].url;
+  const img = /<img\s[^>]{1,6000}>/i.exec(entities(x.replace(/<!\[CDATA\[|\]\]>/g, '')))?.[0];
+  return img ? httpsUrl(attr(img, 'src')) : null;
+}
+
+/** [{ title, summary, url, at, picture }] of one feed document. PURE. */
 function parseFeed(xml, now = Date.now()) {
   const kind = xml.includes('<entry') && !xml.includes('<item') ? 'entry' : 'item';
   const out = [];
@@ -69,7 +88,7 @@ function parseFeed(xml, now = Date.now()) {
     const t = when(text(tag(x, 'pubDate') || tag(x, 'published') || tag(x, 'dc:date') || tag(x, 'updated'), 80));
     if (title.length < 16 || /^\w+\.? \d+, \d{4}$/.test(title) || !url || !Number.isFinite(t) || ROUNDUP.test(title) || (outlet && !isHeadline(title))) continue;
     const summary = outlet ? '' : text(tag(x, 'description') || tag(x, 'summary'), 320);
-    out.push({ title, summary: summary === title ? '' : summary, url, at: Math.min(t, now) });
+    out.push({ title, summary: summary === title ? '' : summary, url, at: Math.min(t, now), picture: pictureOf(x) });
   }
   return out;
 }
@@ -101,4 +120,4 @@ async function readFeed(url, { etag, modified, timeoutMs = 10_000 } = {}) {
   return { articles, etag: r.headers.get('etag'), modified: r.headers.get('last-modified') };
 }
 
-module.exports = { parseFeed, isHeadline, readFeed, readBody, text, AGENT };
+module.exports = { parseFeed, pictureOf, isHeadline, readFeed, readBody, text, AGENT };

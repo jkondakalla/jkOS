@@ -16,6 +16,10 @@ function openDb(path) {
     CREATE TABLE IF NOT EXISTS reports (
       story TEXT PRIMARY KEY, body TEXT NOT NULL, outlets INTEGER NOT NULL, written_at TEXT NOT NULL DEFAULT (${SQL_NOW}));
     CREATE TABLE IF NOT EXISTS settings (user_id TEXT PRIMARY KEY, topics TEXT NOT NULL DEFAULT '[]', ai INTEGER NOT NULL DEFAULT 1 CHECK (ai IN (0, 1)));`);
+  // Pictures came later. The feeds are then read again in full, or the articles already here would go without.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('articles') WHERE name = 'picture'").get()) {
+    db.exec("ALTER TABLE articles ADD COLUMN picture TEXT CHECK (picture IS NULL OR picture LIKE 'https://%'); UPDATE feeds SET etag = NULL, modified = NULL;");
+  }
   return db;
 }
 module.exports = { openDb };

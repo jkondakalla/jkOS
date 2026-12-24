@@ -4,20 +4,21 @@
 const { createHash } = require('node:crypto');
 const { SOURCES, BY_ID, OPEN, repute } = require('./sources');
 const { readFeed, isHeadline } = require('./feeds');
+const { pictureHost } = require('./pictures');
 const { cluster, keepIds, tell, weight, side, WINDOW_MS } = require('./stories');
 
 const FRESH_MS = 10 * 60_000, KEEP_MS = 7 * 86_400_000, PATIENCE_MS = 6000, AT_ONCE = 16;
 
 const pool = { left: 0, center: 0, right: 0 };
 for (const s of SOURCES) { const k = side(s.lean); if (k) pool[k]++; }
-const table = { lean: (id) => BY_ID.get(id)?.lean ?? null, repute, nameOf: (id) => BY_ID.get(id)?.name ?? id, pool, isOpen: (id) => id in OPEN };
+const table = { lean: (id) => BY_ID.get(id)?.lean ?? null, repute, nameOf: (id) => BY_ID.get(id)?.name ?? id, pool, isOpen: (id) => id in OPEN, pictured: (a) => pictureHost(a.source, a.picture) };
 
 function createDesk({ db, feedsBase }) {
   const q = {
     feed: db.prepare('SELECT * FROM feeds WHERE url = ?'),
     fed: db.prepare('INSERT INTO feeds (url, etag, modified, ok_at, problem) VALUES (@url, @etag, @modified, @ok_at, @problem) ON CONFLICT(url) DO UPDATE SET etag = @etag, modified = @modified, ok_at = coalesce(@ok_at, ok_at), problem = @problem'),
-    add: db.prepare(`INSERT INTO articles (id, source, section, title, summary, url, at) VALUES (@id, @source, @section, @title, @summary, @url, @at)
-                     ON CONFLICT(id) DO UPDATE SET url = excluded.url, section = coalesce(section, excluded.section), summary = CASE WHEN excluded.summary = '' THEN summary ELSE excluded.summary END`),
+    add: db.prepare(`INSERT INTO articles (id, source, section, title, summary, url, at, picture) VALUES (@id, @source, @section, @title, @summary, @url, @at, @picture)
+                     ON CONFLICT(id) DO UPDATE SET url = excluded.url, section = coalesce(section, excluded.section), picture = excluded.picture, summary = CASE WHEN excluded.summary = '' THEN summary ELSE excluded.summary END`),
     recent: db.prepare('SELECT * FROM articles WHERE at > ? ORDER BY at, id'),
     story: db.prepare('UPDATE articles SET story = ? WHERE id = ? AND story IS NOT ?'),
   };
@@ -63,7 +64,7 @@ function createDesk({ db, feedsBase }) {
 
   arrange();   // what was known before a restart is shown while the first round runs
   const failing = () => db.prepare('SELECT count(*) AS n FROM feeds WHERE problem IS NOT NULL').get().n;
-  return { read, table, updated: () => at, failing, feeds: SOURCES.reduce((n, s) => n + s.feeds.length, 0) };
+  return { read, find: (id) => stories.find((s) => s.id === id), table, updated: () => at, failing, feeds: SOURCES.reduce((n, s) => n + s.feeds.length, 0) };
 }
 
 module.exports = { createDesk, table };

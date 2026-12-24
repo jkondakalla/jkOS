@@ -232,7 +232,7 @@ Chained into `apps/kouros/backend/package.json`'s `test` script and
 
 | File | Assertions | Owns |
 |------|-----------|------|
-| `angelos.smoke.mjs` | 50 | Boots the real server against pretend outlets and a pretend LazurOS. The same story from several outlets becoming one, the ranking, reading the feeds and pages politely and only on listed hosts, a report asked for with the reader's own session, the outlets' own sentences when there is no AI, and nothing stored about who read what. |
+| `angelos.smoke.mjs` | 73 | Boots the real server against pretend outlets and a pretend LazurOS. The same story from several outlets becoming one, the ranking, reading the feeds and pages politely and only on listed hosts, a report asked for with the reader's own session, the outlets' own sentences when there is no AI, photos only from each outlet's own host, and nothing stored about who read what. |
 
 ### @jkos/harness (`packages/harness/test/`)
 

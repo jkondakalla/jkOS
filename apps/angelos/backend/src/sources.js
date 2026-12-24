@@ -125,4 +125,22 @@ const OPEN = {
   newsweek: ['newsweek.com'], fox: ['foxnews.com'],
 };
 
-module.exports = { SOURCES, BY_ID, SECTIONS, REPUTE, OPEN, repute };
+/** Where each outlet keeps the pictures in its feed: whole host names, and the only ones pictures.js
+ *  will fetch from. An outlet that is missing offers none, or keeps them where anyone may put one
+ *  (Substack's host fetches any address it is given). */
+const PICTURES = {
+  bbc: ['ichef.bbci.co.uk'], npr: ['npr.brightspotcdn.com'], pbs: ['d3i6fh83elv35t.cloudfront.net'], nyt: ['static01.nyt.com'], wsj: ['images.wsj.net'],
+  abc: ['s.abcnews.com'], nbc: ['media-cldnry.s-nbcnews.com'], latimes: ['ca-times.brightspotcdn.com'], thehill: ['thehill.com'],
+  axios: ['images.axios.com'], semafor: ['img.semafor.com'], time: ['static.time.com'], propublica: ['www.propublica.org'], vox: ['platform.vox.com'],
+  slate: ['compote.slate.com'], dailybeast: ['thedailybeast-thedailybeast-prod.web.arc-cdn.net'], motherjones: ['www.motherjones.com'], newrepublic: ['images.newrepublic.com'],
+  intercept: ['theintercept.com'], jacobin: ['media.jacobin.com'], fox: ['a57.foxnews.com'], nypost: ['nypost.com'], washtimes: ['twt-thumbs.washtimes.com'],
+  washex: ['www.washingtonexaminer.com'], natreview: ['www.nationalreview.com'], dispatch: ['thedispatch.com'], reason: ['d2eehagpk5cl65.cloudfront.net'],
+  justthenews: ['justthenews.com'], federalist: ['thefederalist.com'], dailycaller: ['cdn01.dailycaller.com'], townhall: ['media.townhall.com'], blaze: ['www.theblaze.com'],
+  dailysignal: ['static.dailysignalmedia.org'], independent: ['static.independent.co.uk'], sky: ['e3.365dm.com'], telegraph: ['www.telegraph.co.uk'],
+  dailymail: ['i.dailymail.com', 'i.dailymail.co.uk'], france24: ['s.france24.com'], cbc: ['i.cbc.ca'], abcau: ['live-production.wcms.abc-cdn.net.au'], toi: ['static.toiimg.com'],
+  scmp: ['cdn.i-scmp.com'], jpost: ['images.jpost.com'], marketwatch: ['images.mktw.net'], fortune: ['fortune.com'], verge: ['platform.theverge.com'], wired: ['media.wired.com'],
+  ars: ['cdn.arstechnica.net'], engadget: ['www.engadget.com'], register: ['image.theregister.com'], livescience: ['cdn.mos.cms.futurecdn.net'], stat: ['www.statnews.com'],
+  cbssports: ['sportshub.cbsistatic.com'], variety: ['variety.com'],
+};
+
+module.exports = { SOURCES, BY_ID, SECTIONS, REPUTE, OPEN, PICTURES, repute };

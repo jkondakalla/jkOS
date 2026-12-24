@@ -24,6 +24,7 @@ const STORY = [
   { name: 'center', type: 'number', label: 'Of them, in the centre (an estimate)' },
   { name: 'right', type: 'number', label: 'Of them, leaning right (an estimate)' },
   { name: 'missed', type: 'enum', enum: ['left', 'right'], label: 'The side that is barely covering it' },
+  { name: 'picture', type: 'string', label: 'The outlet whose picture it has; the picture is at /picture/:id' },
   { name: 'report', type: 'boolean', label: 'A written report is ready' },
 ];
 

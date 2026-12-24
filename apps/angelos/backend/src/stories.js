@@ -92,13 +92,15 @@ const side = (lean) => (lean == null ? null : lean < 0 ? 'left' : lean > 0 ? 'ri
  * One story, told. `lean(source)` and `repute(source)` come from the outlet table; `pool` is how many
  * outlets of each side are read, so a blind spot is a share of what COULD have covered it.
  */
-function tell(story, { lean, repute, nameOf, pool }) {
+function tell(story, { lean, repute, nameOf, pool, pictured = () => false }) {
   const one = new Map();   // one article per outlet: its most typical
   for (const a of story.articles) if (!one.has(a.source)) one.set(a.source, a);
   const outlets = [...one.values()].sort((a, b) => repute(a.source) - repute(b.source));
   const count = { left: 0, center: 0, right: 0 };
   for (const a of outlets) { const k = side(lean(a.source)); if (k) count[k]++; }
   const lead = outlets[0];
+  // The headline's own outlet if it has a picture, else the next best that does.
+  const seen = [...story.articles].sort((a, b) => repute(a.source) - repute(b.source)).find(pictured);
   const tally = new Map();
   for (const a of story.articles) if (a.section) tally.set(a.section, (tally.get(a.section) ?? 0) + 1);
   const l = count.left / pool.left, r = count.right / pool.right;
@@ -108,6 +110,7 @@ function tell(story, { lean, repute, nameOf, pool }) {
     section: [...tally].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
     sources: outlets.length, ...count,
     missed: count.left >= 4 && r <= l / 4 ? 'right' : count.right >= 4 && l <= r / 4 ? 'left' : null,
+    picture: seen ? { source: seen.source, name: nameOf(seen.source), url: seen.picture } : null,
     outlets, articles: story.articles,
   };
 }
