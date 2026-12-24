@@ -398,6 +398,7 @@ fun NewsSettingsView(m: NewsModel, act: NewsActions) = NewsPage("News settings",
                 else -> { Say("Written reports and topics to follow come with your jkOS account.", small = true); NavRow("Sign in to jkOS", out = true, onClick = act::signIn) }
             }
             Say("AP and Reuters headlines reach you through Google News, so their links pass through Google.", small = true)
+            Say(if (a != null) "Photos come through AngelOS, so no outlet hears from this phone until you open an article." else "Photos come straight from BBC and NPR.", small = true)
         }
         m.says?.let { Spacer(Modifier.height(12.dp)); T(it, Modifier.padding(horizontal = 4.dp), size = 14.sp, color = ink.danger) }
     }

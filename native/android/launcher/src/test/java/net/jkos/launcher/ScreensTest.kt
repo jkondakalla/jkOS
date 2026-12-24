@@ -566,6 +566,35 @@ class ScreensTest {
     @Test fun newsHoldDeckDark() = holdNews("107-news-hold-deck-dark", "oled", true, dark = true)
     @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f) fun newsHoldLarge() = holdNews("108-news-hold-large-text", "jkos", false)
 
+    /** A photo as they come: a pale sky over a dark street, one lit window, a red coat. */
+    private fun street(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(800, 450, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val c = android.graphics.Canvas(b); val p = android.graphics.Paint()
+        fun box(color: Long, x0: Int, y0: Int, x1: Int, y1: Int) { p.color = color.toInt(); c.drawRect(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat(), p) }
+        box(0xFFF4F6FF, 0, 0, 800, 450); box(0xFF10131A, 0, 300, 800, 450)
+        for (i in 0..7) box(if (i % 2 == 0) 0xFF39404E else 0xFF6B7385, i * 100, 90 + i * 37 % 110, i * 100 + 92, 310)
+        box(0xFFFFFFFF, 430, 200, 470, 250); box(0xFFC01818, 520, 230, 560, 400); p.color = 0xFF2A1A12.toInt(); c.drawCircle(540f, 215f, 22f, p)
+    }
+
+    private fun photoNews(name: String, face: String, deck: Boolean, dark: Boolean, by: String = "AP News") {
+        val c = Config(pinned = pinned.map { it.key }, styling = if (deck) "deck" else "journal").worn()
+        val all = listOf(paper[0].copy(picture = net.jkos.launcher.jkos.Picture(by)), paper[1].copy(picture = net.jkos.launcher.jkos.Picture("BBC"))) + paper.drop(2)
+        val asked = mutableListOf<String>()
+        rule.setContent { Face(face, dark = dark, texture = c.texture, type = if (deck) c.type else "jkos", fx = c.fx, glass = c.glass) {
+            HomeView(model(c).copy(playing = song.copy(art = cover()), stories = all, photo = { s -> asked += s.id; if (s.id == "a") street() else null }), NoActions)
+        } }
+        fun line() = rule.onNodeWithContentDescription("${paper[0].source}: ${paper[0].title}. Opens the top stories")
+        org.junit.Assert.assertEquals("no photo before the list is open", emptyList<String>(), asked)
+        line().performTouchInput { down(center); up() }
+        // The print is made off the main thread.
+        repeat(20) { rule.mainClock.advanceTimeBy(100); rule.waitForIdle(); Thread.sleep(20) }
+        org.junit.Assert.assertEquals("the page and the one next to it", listOf("a", "b"), asked)
+        rule.onRoot().captureNode(out(name))
+    }
+    @Test fun newsPhoto() = photoNews("109-news-photo-journal", "jkos", false, false)
+    @Test fun newsPhotoDark() = photoNews("110-news-photo-journal-dark", "jkos", false, true, by = "BBC")
+    @Test fun newsPhotoDeckDark() = photoNews("111-news-photo-deck-dark", "oled", true, true)
+    @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f) fun newsPhotoLarge() = photoNews("112-news-photo-large-text", "jkos", false, false)
+
     // The song always has a place among the favorites, wherever it came from.
     @Test fun theSongIsAlwaysInTheRing() {
         val started = mutableListOf<String>(); var toggled = 0

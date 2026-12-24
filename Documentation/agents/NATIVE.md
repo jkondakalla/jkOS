@@ -302,6 +302,9 @@ permissions, Tonearm's guards, exported components, redirect filter, package vis
     minutes, and so never uses the AI. Only the News screen calls `POST /api/reports`.
   - *`Wire` stands in* while AngelOS can't be asked: four public feeds, headlines only, no token sent.
     check:native holds its three hosts. AP and Reuters come through Google News.
+  - *A photo lies behind the open story's words* (`NewsPhoto.kt`): toned between two colours the ink can be read
+    on, with its broad light taken off so it makes no bright patch. `NewsTest` holds both for any photo. From
+    AngelOS it comes through AngelOS; `Wire`'s come from BBC's and NPR's own picture hosts. None: a sun and orbits.
   - *The headline changes every 15 minutes* (or 30, or 60) to the best story not shown for six hours.
   - Its settings are in their own file (`Ticker`), because Home writes `Config` whole.
 

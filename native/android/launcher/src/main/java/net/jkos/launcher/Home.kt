@@ -85,6 +85,7 @@ import net.jkos.launcher.jkos.Auth
 import net.jkos.launcher.jkos.BoardItem
 import net.jkos.launcher.jkos.Jkos
 import net.jkos.launcher.jkos.News
+import net.jkos.launcher.jkos.Pictures
 import net.jkos.launcher.jkos.peekable
 import net.jkos.launcher.jkos.Story
 import net.jkos.launcher.plex.Plex
@@ -129,6 +130,8 @@ data class HomeModel(
     /** On the record, or last on it. Null where there is no record: no player, or no access to one. */
     val playing: Playing? = null,
     val shelf: Shelf = Shelf(),
+    /** A story's picture, fetched when its page comes up. */
+    val photo: suspend (Story) -> android.graphics.Bitmap? = { null },
     /** The news beside the date; null with it switched off, or before there is any. */
     val headline: Story? = null,
     /** What a hold on the headline lets down, the headline first. */
@@ -192,6 +195,7 @@ fun HomeScreen(a: MainActivity) {
         calendarDenied = f.calendarDenied, weatherIssue = f.weatherIssue, offline = Jkos.offline,
         playing = a.deck.last, shelf = Favorites.shelf(),
         headline = News.headline.takeIf { Ticker.on }, stories = remember(News.stories, News.headline, now) { peekable(News.stories, News.headline, now) },
+        photo = Pictures::of,
         waking = Resume.starting != null, visit = a.resumes,
     )
     // Only while Home is drawn: nothing here runs, or fetches, behind another app.

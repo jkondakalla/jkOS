@@ -105,6 +105,8 @@ object News {
     suspend fun stories(view: String, q: String = ""): List<Story> =
         parseStories(JSONArray(get("stories?view=$view&limit=40" + if (q.isBlank()) "" else "&q=" + URLEncoder.encode(q.trim(), "UTF-8"))))
 
+    suspend fun picture(id: String): ByteArray = withContext(Dispatchers.IO) { desk.call("GET", "${base}picture/${URLEncoder.encode(id, "UTF-8")}").body }
+
     suspend fun wire(): List<Story> = withContext(Dispatchers.IO) { Wire.read(System.currentTimeMillis()) }
 
     suspend fun report(id: String): Report = parseReport(JSONObject(get("report/$id")))
@@ -148,12 +150,14 @@ private fun str(o: JSONObject, k: String) = if (o.isNull(k)) "" else o.optString
 internal fun parseStory(o: JSONObject): Story? {
     val url = str(o, "url")
     if (str(o, "id").isEmpty() || str(o, "title").isEmpty() || !openable(url)) return null
-    return Story(o.getString("id"), o.getString("title"), str(o, "summary"), url, str(o, "source"), time(o, "at") ?: return null, o.optInt("sources", 1), o.optBoolean("report"))
+    return Story(o.getString("id"), o.getString("title"), str(o, "summary"), url, str(o, "source"), time(o, "at") ?: return null, o.optInt("sources", 1), o.optBoolean("report"),
+        str(o, "picture").takeIf { it.isNotEmpty() }?.let { Picture(it, str(o, "picture_url")) }?.takeIf { it.url.isEmpty() || Pictures.allowed(it.url) })
 }
 /** Every list comes through here, the one kept on the phone too: what isn't a headline goes no further. */
 internal fun parseStories(a: JSONArray): List<Story> = a.each(::parseStory).filter { isHeadline(it.title, it.source) }
 internal fun storyJson(s: Story): JSONObject = JSONObject().put("id", s.id).put("title", s.title).put("summary", s.summary).put("url", s.url)
     .put("source", s.source).put("at", Instant.ofEpochMilli(s.at).toString()).put("sources", s.sources).put("report", s.report)
+    .apply { s.picture?.let { put("picture", it.by); if (it.url.isNotEmpty()) put("picture_url", it.url) } }
 
 private fun cited(o: JSONObject): Cited? = str(o, "url").takeIf { openable(it) }?.let { Cited(o.optInt("n"), str(o, "source"), str(o, "title"), it) }
 

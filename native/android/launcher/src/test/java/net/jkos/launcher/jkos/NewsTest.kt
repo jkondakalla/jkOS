@@ -1,6 +1,14 @@
 package net.jkos.launcher.jkos
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import net.jkos.launcher.Looks
+import net.jkos.launcher.Tones
+import net.jkos.launcher.contrast
+import net.jkos.launcher.cut
 import net.jkos.launcher.landing
+import net.jkos.launcher.press
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -21,6 +29,53 @@ class NewsTest {
     private val hour = 3_600_000L
     private fun story(id: String, title: String = "Harbor bridge closes for repairs", source: String = "AP News", age: Long = hour) =
         Story(id, title, "", "https://example.com/$id", source, now - age)
+
+    /** CIE L*, from 0 to 1: how light it looks. */
+    private fun lightness(y: Double) = if (y < 0.008856) 9.033 * y else 1.16 * Math.cbrt(y) - 0.16
+
+    @Test fun `words can be read on any photo, and it makes no light of its own`() {
+        val w = 90; val h = 100; val noise = java.util.Random(7)
+        val photos = mapOf<String, (Int, Int) -> Int>("black" to { _, _ -> 0 }, "white" to { _, _ -> 0xFFFFFF }, "checks" to { x, y -> if ((x / 6 + y / 6) % 2 == 0) 0 else 0xFFFFFF },
+            "red on blue" to { x, _ -> if (x % 20 < 10) 0xFF0000 else 0x0000FF }, "noise" to { _, _ -> noise.nextInt(0x1000000) }, "sky over street" to { _, y -> if (y < 50) 0xFFFFFF else 0x050505 },
+            "one lamp" to { x, y -> if (kotlin.math.hypot(x - 50.0, y - 30.0) < 14) 0xFFFFE0 else 0x101010 })
+        for (face in listOf("jkos", "kraft", "tube", "moss", "oled")) {
+            val ink = Looks.ink(face, "jkos")
+            val page = if (ink.dark) ink.card else lerp(ink.card, ink.accent, 0.2f)
+            val tones = Tones.of(page, ink.ink)
+            for ((name, f) in photos) {
+                val out = press(IntArray(w * h) { f(it % w, it / w) }, w, h, tones)
+                val seen = out.map { p -> lerp(page, Color(p or (0xFF shl 24)), (p ushr 24) / 255f) }
+                val worst = seen.minOf { contrast(it, ink.ink) }
+                assertTrue("$name on $face: $worst", worst >= 4.5f)
+                // In parts a third of the page wide, none looks much lighter or darker than the page. Pure black can only get lighter.
+                val by = 30; val light = lightness(page.luminance().toDouble())
+                for (y in 0 until h / by) for (x in 0 until w / by) {
+                    val m = (0 until by * by).map { seen[(y * by + it / by) * w + x * by + it % by].luminance() }.average().let(::lightness)
+                    assertTrue("$name on $face at $x, $y: $m against $light", kotlin.math.abs(m - light) < if (light == 0.0) 0.2 else 0.08)
+                }
+                for (i in 0 until w) assertEquals("its edges are the page's", 0, (out[i] ushr 24) + (out[(h - 1) * w + i] ushr 24))
+            }
+        }
+        val at = cut(FloatArray(100) { if (it in 70..80) 1f else 0.01f }, 40)
+        assertTrue("cut to where something is: $at", 70 >= at && 80 < at + 40); assertEquals(0, cut(FloatArray(10) { 1f }, 10))
+    }
+
+    @Test fun `a picture comes from the outlet's own host, or through AngelOS`() {
+        fun one(more: String, about: String = "") = Wire.parse("<rss><channel><item><title>Moon rises over the quiet harbor</title><link>https://www.bbc.co.uk/1</link><description>$about</description><pubDate>Wed, 23 Dec 2026 17:00:00 GMT</pubDate>$more</item></channel></rss>", "BBC", now).single().picture
+        assertEquals(Picture("BBC", "https://ichef.bbci.co.uk/ace/standard/800/a/m.jpg"), one("""<media:thumbnail width="240" url="https://ichef.bbci.co.uk/ace/standard/240/a/m.jpg"/>"""))
+        assertEquals("https://npr.brightspotcdn.com/d/resize/900x3096!/format/jpeg/?u=1&v=2".replace("900x3096!", "900"), one("""<content:encoded><![CDATA[<img src='https://npr.brightspotcdn.com/d/resize/4128x3096!/format/webp/?u=1&amp;v=2' alt='A moon'/>]]></content:encoded>""")?.url)
+        assertNull("warned of", one("""<content:encoded><![CDATA[<img src='https://npr.brightspotcdn.com/a.jpg' alt='GRAPHIC CONTENT - the site'/>]]></content:encoded>"""))
+        for (bad in listOf("http://ichef.bbci.co.uk/a.jpg", "https://192.168.1.1/a.jpg", "https://ichef.bbci.co.uk.evil.example/a.jpg", "https://ichef.bbci.co.uk:8443/a.jpg", "https://media.npr.org/include/images/tracking/npr-rss-pixel.png"))
+            assertNull(bad, one("""<media:thumbnail url="$bad"/>"""))
+        // Told by AngelOS it is only whose it is; kept on the phone both survive, and an address to elsewhere does not.
+        val s = story("a").copy(picture = Picture("BBC")); assertEquals(s.picture, parseStory(storyJson(s))?.picture)
+        val d = story("b").copy(picture = Picture("BBC", "https://ichef.bbci.co.uk/x.jpg")); assertEquals(d.picture, parseStory(storyJson(d))?.picture)
+        assertNull(parseStory(storyJson(d).put("picture_url", "https://192.168.1.1/x.jpg"))?.picture)
+        assertNull(parseStory(storyJson(story("c")))?.picture)
+        // AP's story, BBC's picture.
+        val both = Wire.rank(listOf(story("a", "Harbor bridge closes for repairs", "AP News"), d.copy(title = "Harbor bridge closes after repairs fail", source = "BBC")), now).single()
+        assertEquals("AP News" to "BBC", both.source to both.picture?.by)
+    }
 
     @Test fun `a scroll rests on a story, and a flick always goes on`() {
         assertEquals("a nudge falls back", 3, landing(3.2f, 3, 0f, 9))

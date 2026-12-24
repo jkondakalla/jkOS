@@ -13,7 +13,7 @@ import java.util.Locale
 /** One headline, and the outlets that carry its story. */
 data class Story(
     val id: String, val title: String, val summary: String, val url: String, val source: String, val at: Long,
-    val sources: Int = 1, val report: Boolean = false,
+    val sources: Int = 1, val report: Boolean = false, val picture: Picture? = null,
 )
 
 /** A link the launcher may hand to the browser. */
@@ -41,6 +41,7 @@ private val LITTLE = "a an and as at but by for from in into is it its of off on
  * these are plain requests, and [Http] follows no redirect.
  */
 internal object Wire {
+    const val AGENT = "NewsReader/1.0 (personal feed reader)"
     private fun google(site: String) = "https://news.google.com/rss/search?q=site:$site+when:1d&hl=en-US&gl=US&ceid=US:en"
 
     /** Name to feed, the most trusted first. AP's topic pages are in its feed as well, so it is asked for its articles. */
@@ -53,7 +54,7 @@ internal object Wire {
         val got = FEEDS.map { (name, url) ->
             async {
                 runCatching {
-                    val r = Http.request("GET", url, mapOf("User-Agent" to "NewsReader/1.0 (personal feed reader)"), timeoutMs = 10_000)
+                    val r = Http.request("GET", url, mapOf("User-Agent" to AGENT), timeoutMs = 10_000)
                     if (!r.ok) throw IOException("$name answered ${r.code}")
                     parse(r.text, name, now)
                 }.getOrDefault(emptyList())
@@ -68,14 +69,16 @@ internal object Wire {
         val p = XmlPullParserFactory.newInstance().newPullParser()
         p.setInput(xml.reader())
         val out = ArrayList<Story>()
-        var title = ""; var link = ""; var date = ""; var about = ""; var inItem = false
+        var title = ""; var link = ""; var date = ""; var about = ""; var shot = ""; var warned = false; var inItem = false
         while (p.next() != XmlPullParser.END_DOCUMENT && out.size < 100) when (p.eventType) {
             XmlPullParser.START_TAG -> when (p.name) {
-                "item" -> { inItem = true; title = ""; link = ""; date = ""; about = "" }
+                "item" -> { inItem = true; title = ""; link = ""; date = ""; about = ""; shot = ""; warned = false }
                 "title" -> if (inItem) title = p.nextText()
                 "link" -> if (inItem) link = p.nextText().trim()
                 "pubDate" -> if (inItem) date = p.nextText().trim()
                 "description" -> if (inItem) about = p.nextText()
+                "media:thumbnail", "media:content" -> if (inItem) shot = p.getAttributeValue(null, "url") ?: shot
+                "content:encoded" -> if (inItem) p.nextText().let { t -> if (GRAPHIC.containsMatchIn(t)) warned = true; if (shot.isEmpty()) shot = IMG.find(t)?.groupValues?.get(1)?.replace("&amp;", "&").orEmpty() }
             }
             XmlPullParser.END_TAG -> if (p.name == "item") {
                 inItem = false
@@ -83,11 +86,19 @@ internal object Wire {
                 val at = runCatching { ZonedDateTime.parse(date, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
                 if (openable(link) && at != null && now - at < DAY && isHeadline(head, source))
                     // Google's description is only the headline again.
-                    out += Story("w" + head.lowercase(Locale.US).hashCode().toUInt().toString(36), head, if ("news.google.com" in link) "" else plain(about), link, source, minOf(at, now))
+                    out += Story("w" + head.lowercase(Locale.US).hashCode().toUInt().toString(36), head, if ("news.google.com" in link) "" else plain(about), link, source, minOf(at, now),
+                        picture = sized(shot).takeIf { !warned && !GRAPHIC.containsMatchIn(about) && Pictures.allowed(it) }?.let { Picture(source, it) })
             }
         }
         return out
     }
+
+    /** An outlet that warns of its own picture is believed. */
+    private val GRAPHIC = Regex("graphic (content|image|photo|warning)|discretion", RegexOption.IGNORE_CASE)
+    private val IMG = Regex("<img\\s[^>]*?src=[\"']([^\"']{8,2000})[\"']")
+    /** BBC sends a stamp and NPR the camera's own file; both have the size in the address. */
+    private fun sized(url: String) = url.replace(Regex("^(https://ichef\\.bbci\\.co\\.uk/ace/standard/)\\d+/"), "$1800/")
+        .replace(Regex("^(https://npr\\.brightspotcdn\\.com/.*/resize/)\\d+x\\d+!(/.*?format/)\\w+"), "$1900$2jpeg")
 
     private const val DAY = 24 * 3_600_000L
 
@@ -106,7 +117,7 @@ internal object Wire {
             val home = groups.firstOrNull { (g, _) -> val both = g.count { it in w }; both >= 3 || (both >= 2 && both * 2 >= minOf(g.size, w.size)) }
             if (home != null) home.second += s else groups += w to mutableListOf(s)
         }
-        return groups.map { (_, g) -> g.first().copy(sources = g.map { it.source }.distinct().size, summary = g.firstNotNullOfOrNull { s -> s.summary.takeIf { it.isNotBlank() } } ?: "") }
+        return groups.map { (_, g) -> g.first().copy(sources = g.map { it.source }.distinct().size, summary = g.firstNotNullOfOrNull { s -> s.summary.takeIf { it.isNotBlank() } } ?: "", picture = g.firstNotNullOfOrNull { it.picture }) }
             .sortedByDescending { it.sources * 6.0 - (now - it.at) / 3_600_000.0 - trust.indexOf(it.source) }
             .take(40)
     }

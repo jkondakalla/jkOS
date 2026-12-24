@@ -22,8 +22,8 @@ internal class HttpResult(val code: Int, val body: ByteArray) {
  * mistyped base URL fails loudly instead of quietly sending a Bearer token over http.
  */
 internal object Http {
-    /** [timeoutMs] bounds the read, and the connect too when it is shorter than 15 s. */
-    fun request(method: String, url: String, headers: Map<String, String> = emptyMap(), json: String? = null, timeoutMs: Int = 30_000): HttpResult {
+    /** [timeoutMs] bounds the read, and the connect too when it is shorter than 15 s. A body over [max] bytes is given up. */
+    fun request(method: String, url: String, headers: Map<String, String> = emptyMap(), json: String? = null, timeoutMs: Int = 30_000, max: Int = Int.MAX_VALUE): HttpResult {
         if (!url.startsWith("https://")) throw IOException("refusing a non-https URL")
         val c = URI(url).toURL().openConnection() as HttpURLConnection
         try {
@@ -40,9 +40,15 @@ internal object Http {
             }
             val code = c.responseCode
             val stream = if (code >= 400) c.errorStream else c.inputStream
-            return HttpResult(code, stream?.use { it.readBytes() } ?: ByteArray(0))
+            return HttpResult(code, stream?.use { read(it, max) } ?: ByteArray(0))
         } finally {
             c.disconnect()
         }
+    }
+
+    private fun read(s: java.io.InputStream, max: Int): ByteArray {
+        if (max == Int.MAX_VALUE) return s.readBytes()
+        val out = java.io.ByteArrayOutputStream(); val part = ByteArray(16_384)
+        while (true) { val n = s.read(part); if (n < 0) return out.toByteArray(); out.write(part, 0, n); if (out.size() > max) throw IOException("sent too much") }
     }
 }
