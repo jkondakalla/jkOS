@@ -21,6 +21,11 @@ class NewsTest {
     private fun story(id: String, title: String = "Harbor bridge closes for repairs", source: String = "AP News", age: Long = hour) =
         Story(id, title, "", "https://example.com/$id", source, now - age)
 
+    @Test fun `every outlet is a dot of its own on the page`() {
+        for (n in 1..31) net.jkos.launcher.outlets(n).let { assertEquals(n, it.size); assertEquals("none on another", n, it.toSet().size) }
+        assertEquals("no more than there is sky for", 31, net.jkos.launcher.outlets(200).size)
+    }
+
     @Test fun `the best headline not up lately is next, and never one a day old`() {
         val l = listOf(story("a"), story("b"), story("c", age = 25 * hour), story("d"))
         assertEquals("a", pickHeadline(l, emptyMap(), null, now)?.id)

@@ -5,6 +5,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,7 +27,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,19 +50,21 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -67,14 +74,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import net.jkos.launcher.jkos.Story
 
 /** The list that a hold on the headline lets down, and which of its stories is unfolded. */
@@ -86,7 +96,7 @@ internal class NewsPeek {
     var on by mutableIntStateOf(0)
     /** The masthead's rule in the root, in pixels: the list hangs from it. */
     var rule by mutableStateOf(Rect.Zero)
-    /** What the list last had room for, and how high its stories are together with the shortest unfolded, in pixels. */
+    /** What the list last had room for, and how high its stories are together, in pixels. */
     var fits = 1
     var high = 1f
     /** The heading over them. */
@@ -95,8 +105,8 @@ internal class NewsPeek {
     fun show(all: List<Story>) { stories = all; on = 0; open = true }
 
     /**
-     * The story at [y] from the first one's top. Each has an equal share of the height, taken with the
-     * shortest one unfolded, and so the unfolded one is always the one under the finger, however high it is.
+     * The story at [y] from the first one's top. Each has an equal share of the height, and so the
+     * unfolded one is always the one under the finger, wherever the others have moved to.
      */
     fun at(y: Float): Int { val n = minOf(fits, stories.size); return if (n < 1) 0 else (y / high * n).toInt().coerceIn(0, n - 1) }
 }
@@ -144,9 +154,10 @@ internal fun Modifier.newsTouch(all: List<Story>, peek: NewsPeek, open: () -> Un
         }
 }
 
-/** In dp: the paper a folded story has round its line, and an unfolded one over and under its words. */
-private const val ROOM = 15f
-private const val PAD = 9f
+/** In dp: the paper a folded story has round its line; an unfolded one's page, at most and at least. */
+private const val ROOM = 11f
+private const val PAGE = 470f
+private const val LEAST_PAGE = 380f
 
 /**
  * The day's top stories on a sheet of Today's own make, drawn out from under the masthead's rule. One
@@ -212,88 +223,143 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
 }
 
 /**
- * The stories, one unfolded. All of them are laid out whole from the start, and only uncovered: no
- * word moves to another line on the way. The place that is unfolded slides as one number, so what one
- * story gives up the next takes, and the light glides from one to the other.
+ * The stories: one is a page of its own that takes most of the sheet, the others are lines above and
+ * under it. The place that is unfolded slides as one number, so what one story gives up the next
+ * takes and the sheet keeps its height; each page is laid out once and only uncovered.
  */
 @Composable
 private fun Stories(peek: NewsPeek, now: Long, room: Dp, l: Lines, tap: (Int) -> Unit) {
     val ink = LocalInk.current
-    val at = animateFloatAsState(peek.on.toFloat(), spring(dampingRatio = 0.9f, stiffness = 520f), label = "story")
+    val at = animateFloatAsState(peek.on.toFloat(), spring(dampingRatio = 0.95f, stiffness = 420f), label = "story")
     fun part(i: Int) = (1f - abs(at.value - i)).coerceIn(0f, 1f)
-    val line = with(LocalDensity.current) { 22.sp.toPx() }
-    val low = with(LocalDensity.current) { ROOM.dp.toPx() } + line
     val stories = peek.stories
-    /** How high each is unfolded, from the last measuring. */
-    val highs = remember(stories) { FloatArray(stories.size) }
-    /** The light's height where it is now: on its way it is between the two. */
-    fun lit(): Float { val i = at.value.toInt().coerceIn(0, highs.lastIndex); return lerp(highs[i], highs[minOf(i + 1, highs.lastIndex)], (at.value - i).coerceIn(0f, 1f)) }
-    Layout(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = CARD_PAD.dp).drawBehind {
-            // As a lit line of Today.
-            val out = 8.dp.toPx()
-            drawRoundRect(ink.accent.copy(alpha = 0.2f), Offset(-out, at.value * low), Size(size.width + out * 2, lit()), CornerRadius(6.dp.toPx()))
-        },
-        content = {
-            stories.forEachIndexed { i, s ->
-                val hush = Modifier.clearAndSetSemantics {}
-                T(short(s.at, now), hush, size = 14.sp, lineHeight = 22.sp, color = ink.muted, maxLines = 1, role = Role.Readout)
-                // Whole, in its lines: only seen as it is uncovered.
-                T(s.title, hush.drawWithContent {
-                    val t = part(i); val side = 12.dp.toPx()
-                    if (t > 0f) clipRect(-side, -side, size.width + side, line + (size.height + side - line) * t) { this@drawWithContent.drawContent() }
-                }, size = 16.sp, lineHeight = 22.sp, maxLines = 3, role = Role.Title, fx = Fx.Press)
-                // Folded, on one line that runs out softly at the edge, as the headline above does. Its first words lie on the other's.
-                var wide by remember { mutableIntStateOf(0) }
-                Box(hush.fillMaxWidth().graphicsLayer { alpha = 1f - part(i); compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-                    drawContent()
-                    if (wide > size.width) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - 44.dp.toPx(), size.width), blendMode = BlendMode.DstIn)
-                }) {
-                    T(s.title, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).onSizeChanged { wide = it.width }, size = 16.sp, lineHeight = 22.sp, maxLines = 1, role = Role.Title, fx = Fx.Press)
-                }
-                // They come once there is room, and up with the story's lower edge: never over the next one.
-                val fades = hush.graphicsLayer { val t = part(i); alpha = ((t - 0.65f) / 0.35f).coerceIn(0f, 1f); translationY = (t - 1f) * (highs[i] - low) }
-                T(s.summary, fades, size = 14.sp, lineHeight = 20.sp, maxLines = 3)
-                Row(fades.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    T(s.source, size = 13.sp, weight = FontWeight.SemiBold, color = ink.accent, maxLines = 1)
-                    if (s.sources > 1) T(" · ${s.sources} outlets", size = 13.sp, color = ink.muted, maxLines = 1)
-                    Spacer(Modifier.weight(1f))
-                    Eyebrow("Read ›", color = ink.accent)
-                }
-                val on = i == peek.on
-                Box(Modifier.semantics {
-                    contentDescription = listOf(s.title, s.source, s.summary.takeIf { on }.orEmpty()).filter { it.isNotBlank() }.joinToString(". ")
-                    selected = on
-                }.clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (on) "Read it" else "Unfold") { tap(i) })
-            }
-        },
-    ) { all, c ->
-        val w = c.maxWidth; val left = ((4 + 38 * l.fs).dp).roundToPx(); val pad = PAD.dp.toPx(); val gap = 5.dp.toPx(); val half = ROOM.dp.toPx() / 2
-        val free = c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
-        val text = free.copy(maxWidth = w - left)
-        val rows = all.chunked(6).map { r -> r.take(5).mapIndexed { k, it -> it.measure(if (k == 0) free else text) } }
-        rows.forEachIndexed { i, (_, title, _, about, foot) -> highs[i] = pad * 2 + title.height + gap * 1.4f + foot.height + if (stories[i].summary.isBlank()) 0f else about.height + gap }
-        val n = (((room.toPx() - (highs.maxOrNull() ?: 0f)) / low).toInt() + 1).coerceIn(1, rows.size.coerceAtLeast(1))
-        peek.fits = n; peek.high = low * (n - 1) + (highs.take(n).minOrNull() ?: 0f)
-        val keys = all.chunked(6).take(n).mapIndexed { i, r -> r[5].measure(Constraints.fixed(w, (if (i == peek.on) highs[i] else low).roundToInt())) }
-        layout(w, (low * (n - 1) + if (rows.isEmpty()) 0f else lit()).roundToInt()) {
-            var y = 0f
-            rows.take(n).forEachIndexed { i, (age, title, one, about, foot) ->
-                val t = part(i); val first = (y + half + (pad - half) * t).roundToInt()
-                // On the headline's own line, whatever the two faces' measures.
-                age.place(0, first + title[FirstBaseline] - age[FirstBaseline])
-                title.place(left, first); if (t < 1f) one.place(left, first)
-                if (t > 0f) {
-                    val under = first + title.height + gap
-                    if (stories[i].summary.isNotBlank()) about.place(left, under.roundToInt())
-                    foot.place(left, (first - pad + highs[i] - pad - foot.height).roundToInt())
-                }
-                keys[i].place(0, (i * low + if (i > peek.on) highs[peek.on.coerceAtMost(n - 1)] - low else 0f).roundToInt())
-                y += low + (highs[i] - low) * t
+    val low = ROOM + 21 * l.fs
+    val n = (((room.value - LEAST_PAGE * l.fs) / low).toInt() + 1).coerceIn(1, stories.size.coerceAtLeast(1))
+    val page = (room.value - low * (n - 1)).coerceAtMost(PAGE * l.fs)
+    val lowPx = with(LocalDensity.current) { low.dp.toPx() }; val pagePx = with(LocalDensity.current) { page.dp.toPx() }
+    SideEffect { peek.fits = n; peek.high = lowPx * (n - 1) + pagePx }
+    fun tall(i: Int) = lowPx + (pagePx - lowPx) * part(i)
+    Box(Modifier.fillMaxWidth().height((low * (n - 1) + page).dp)) {
+        stories.take(n).forEachIndexed { i, s ->
+            val on = i == peek.on
+            val near by remember(i) { derivedStateOf { part(i) > 0f || abs(i - peek.on) <= 1 } }
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = (CARD_PAD - 8).dp)
+                    .layout { m, c -> val it = m.measure(c.copy(minHeight = 0, maxHeight = tall(i).roundToInt())); layout(it.width, it.height) { var y = 0f; for (k in 0 until i) y += tall(k); it.place(0, y.roundToInt()) } }
+                    .fillMaxHeight()
+                    .semantics {
+                        contentDescription = listOf(s.title, s.source, s.summary.takeIf { on }.orEmpty()).filter { it.isNotBlank() }.joinToString(". ")
+                        selected = on
+                    }
+                    .clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (on) "Read it" else "Unfold") { tap(i) },
+            ) {
+                if (near) Box(
+                    Modifier.fillMaxWidth().clearAndSetSemantics {}
+                        .drawWithContent {
+                            // A window on the page, as high as its place is now.
+                            val t = part(i); if (t == 0f) return@drawWithContent
+                            val hole = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, tall(i), CornerRadius(8.dp.toPx()))) }
+                            clipPath(hole) { drawRect(ink.accent.copy(alpha = 0.2f * t)); this@drawWithContent.drawContent() }
+                        }
+                        .graphicsLayer { alpha = ((part(i) - 0.25f) / 0.6f).coerceIn(0f, 1f) }
+                        .wrapContentHeight(Alignment.Top, unbounded = true).height(page.dp),
+                ) { Page(s, now, l.fs) { part(i) } }
+                Folded(s, now, l.fs, low) { ((0.35f - part(i)) / 0.35f).coerceIn(0f, 1f) }
             }
         }
     }
 }
+
+/** A story on one line that runs out softly at the edge, as the headline above does. */
+@Composable
+private fun Folded(s: Story, now: Long, fs: Float, high: Float, seen: () -> Float) {
+    var wide by remember { mutableIntStateOf(0) }
+    Row(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(high.dp).padding(horizontal = 8.dp).clearAndSetSemantics {}.graphicsLayer { alpha = seen() }, verticalAlignment = Alignment.CenterVertically) {
+        T(short(s.at, now), Modifier.width((4 + 36 * fs).dp).alignByBaseline(), size = 13.sp, color = LocalInk.current.muted, maxLines = 1, role = Role.Readout)
+        Box(Modifier.weight(1f).alignByBaseline().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            if (wide > size.width) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - 44.dp.toPx(), size.width), blendMode = BlendMode.DstIn)
+        }) {
+            T(s.title, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).onSizeChanged { wide = it.width }, size = 15.sp, lineHeight = 21.sp, maxLines = 1, role = Role.Title, fx = Fx.Press)
+        }
+    }
+}
+
+/**
+ * A story as a page: a sun in the corner with its age on it, a dot on the orbits for every outlet that
+ * has it, the headline as large as it goes, and what it is about in a narrow column at the foot.
+ */
+@Composable
+private fun Page(s: Story, now: Long, fs: Float, part: () -> Float) {
+    val ink = LocalInk.current
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(size.width - 50.dp.toPx(), 48.dp.toPx())
+            val turn = (1f - part()) * 0.7f
+            ORBITS.forEach { r -> drawCircle(ink.ink.copy(alpha = 0.22f), r.dp.toPx(), c, style = Stroke(1.dp.toPx())) }
+            outlets(s.sources).forEach { (orbit, a) ->
+                val r = ORBITS[orbit].dp.toPx(); val t = a + turn * (1.4f - orbit * 0.4f)
+                drawCircle(ink.ink, 3.4f.dp.toPx(), c + Offset(cos(t) * r, sin(t) * r))
+            }
+            drawCircle(ink.accent, SUN.dp.toPx(), c)
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(end = (50 - SUN).dp, top = (48 - SUN).dp).size((SUN * 2).dp), contentAlignment = Alignment.Center) {
+            T(short(s.at, now), size = (19 / fs.coerceAtLeast(1f)).sp, weight = FontWeight.SemiBold, color = if (ink.dark) ink.paper else ink.card, maxLines = 1, role = Role.Title)
+        }
+        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp)) {
+            Column(Modifier.height(108.dp)) {
+                T(s.source, size = 17.sp, weight = FontWeight.SemiBold, color = ink.accent, maxLines = 1)
+                T(if (s.sources > 1) "${s.sources} outlets" else "Only here so far", Modifier.padding(top = 2.dp), size = 13.sp, color = ink.muted, maxLines = 1)
+            }
+            Large(s.title, Modifier.weight(1f).fillMaxWidth().padding(bottom = 16.dp))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.weight(0.3f), contentAlignment = Alignment.BottomStart) { Eyebrow("Read ›", color = ink.accent) }
+                if (s.summary.isNotBlank()) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(ink.accent))
+                    T(s.summary, Modifier.weight(0.7f).padding(start = 12.dp), size = 15.sp, lineHeight = 21.sp, maxLines = if (fs > 1.2f) 3 else 5)
+                }
+            }
+        }
+    }
+}
+
+/** [text] as large as its place lets it be, with no word broken. */
+@Composable
+private fun Large(text: String, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val v = LocalVoice.current; val ink = LocalInk.current; val d = LocalDensity.current
+    val weight = if (ink.deck) FontWeight.SemiBold else v.titleWeight
+    val measurer = rememberTextMeasurer(0)
+    val size = remember(text, constraints, v, weight, d) {
+        val longest = text.split(' ').maxBy { it.length }
+        fun style(n: Int) = TextStyle(fontSize = n.sp, lineHeight = (n * LEADING).sp, fontFamily = v.title, fontWeight = weight, letterSpacing = v.titleSpacing)
+        // In whole sizes, by halves: the largest that fits.
+        var low = 16; var high = 50
+        while (low < high) {
+            val n = (low + high + 1) / 2
+            val fits = measurer.measure(longest, style(n), maxLines = 1, softWrap = false).size.width <= constraints.maxWidth &&
+                measurer.measure(text, style(n), constraints = Constraints(maxWidth = constraints.maxWidth)).size.height <= constraints.maxHeight
+            if (fits) low = n else high = n - 1
+        }
+        low
+    }
+    T(text, size = size.sp, lineHeight = (size * LEADING).sp, weight = weight, role = Role.Title, fx = Fx.Press)
+}
+private const val LEADING = 1.1f
+
+/** From the sun's middle, in dp. */
+private const val SUN = 29
+private val ORBITS = listOf(43, 57, 71)
+
+/** One dot for every outlet, as many as there is sky for: which orbit, and where on it, from straight under the sun round to its left. */
+internal fun outlets(n: Int): List<Pair<Int, Float>> {
+    val room = ORBITS.map { (it * ARC / 11f).toInt() }
+    val all = room.flatMapIndexed { o, k -> List(k) { o to it } }
+    // Spread over the orbits by their length, so that few of them are not all on the first.
+    val many = n.coerceIn(1, all.size)
+    val each = IntArray(ORBITS.size).also { e -> repeat(many) { e[room.indices.filter { o -> e[o] < room[o] }.minBy { o -> (e[o] + 0.5f) / room[o] }]++ } }
+    return each.flatMapIndexed { o, k -> List(k) { o to (1.15f + ARC * (it + 0.5f + o * 0.13f) / k.coerceAtLeast(1)) } }
+}
+private const val ARC = 2.1f
 
 /** "9m", "2h": how old a story is, as narrow as Today's times. */
 private fun short(at: Long, now: Long): String = ((now - at) / 60_000).let { if (it < 1) "now" else if (it < 60) "${it}m" else "${it / 60}h" }
