@@ -27,6 +27,11 @@ import java.time.Instant
 import java.time.format.TextStyle
 import java.util.Locale
 
+/** The clock's size in sp: the largest that leaves a song's name and its keys their full room at 10:00, the widest hour. (It was 92.) */
+private const val CLOCK = 78
+/** The band is never lower than the record beside the clock needs. */
+private val BAND = 81.dp
+
 /**
  * The jkOS masthead: the date tab and the news on their rule, the clock, and what is
  * beside it: the record, else (no player on the phone, or no access to it) battery and alarm. The one fixed part of Home, the same on every arrangement and above every widget, so
@@ -53,9 +58,9 @@ internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
 
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
         Row(Modifier.tap(onClick = act::clock), verticalAlignment = Alignment.Bottom) {
-            BigTime(HM.format(t), 92)
+            BigTime(HM.format(t), CLOCK)
             // Just above the figures' own line, in the same place in every look.
-            val row = with(LocalDensity.current) { 92.sp.toDp() }
+            val row = with(LocalDensity.current) { CLOCK.sp.toDp() }
             T(if (t.hour < 12) "AM" else "PM", Modifier.padding(start = 6.dp).standing(row, row * FOOT - 3.dp), size = 15.sp,
                 weight = FontWeight.SemiBold, color = ink.muted, spacing = 0.15.em)
         }
@@ -63,7 +68,7 @@ internal fun Masthead(m: HomeModel, act: HomeActions, swipe: RecordSwipe) {
         // Out to the screen's edge, and a little past the band: that much a thumb misses by.
         val zone = if (m.playing == null) Modifier else Modifier.onGloballyPositioned { val b = it.boundsInRoot(); swipe.zone = Rect(b.left, b.top - near, b.right + near * 1.5f, b.bottom + near) }
         DisposableEffect(m.playing == null) { onDispose { swipe.zone = null } }
-        BoxWithConstraints(zone.weight(1f).height(with(LocalDensity.current) { 92.sp.toDp() }).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
+        BoxWithConstraints(zone.weight(1f).height(with(LocalDensity.current) { CLOCK.sp.toDp() }.coerceAtLeast(BAND)).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
             if (m.playing != null) MastheadPlayer(m.playing, m.shelf, maxWidth.value, maxHeight, act, swipe, m.waking) else MastheadInfo(m)
         }
     }
