@@ -539,6 +539,14 @@ class ScreensTest {
         fun flick(dy: Float) { root { down(off(width * 0.5f, 600 * d)); repeat(5) { moveBy(off(0f, dy * d), 12) }; up() }; wait() }
         flick(-14f); org.junit.Assert.assertEquals(from + 1, nth(unfolded().single()))
         flick(14f); org.junit.Assert.assertEquals(from, nth(unfolded().single()))
+        // Hard and long, it is one still; and beside the sheet it is the same.
+        fun fling(dy: Float, x: Float) { root { down(off(x, (if (dy < 0) 850 else 200) * d)); repeat(8) { moveBy(off(0f, dy * d), 8) }; up() }; wait() }
+        fling(-80f, 200 * d); org.junit.Assert.assertEquals("one", from + 1, nth(unfolded().single()))
+        fling(80f, 4 * d); org.junit.Assert.assertEquals("and back", from, nth(unfolded().single()))
+        // Held first, it is no quick swipe: thrown hard from there it runs on past several.
+        fun held(dy: Float) { root { down(off(width * 0.5f, (if (dy < 0) 850 else 200) * d)); moveBy(off(0f, dy * d)); moveBy(off(0f, dy * d)) }; wait(400); root { repeat(6) { moveBy(off(0f, dy * d), 8) }; up() }; wait(1500) }
+        held(-80f); org.junit.Assert.assertTrue("held, past several: ${nth(unfolded().single())} from $from", nth(unfolded().single()) > from + 1)
+        while (nth(unfolded().single()) > from) flick(14f)
         org.junit.Assert.assertEquals("scrolling opens nothing", emptyList<String>(), did)
         // A tap unfolds another, and one on the unfolded opens it.
         if (unfolded() == listOf("b")) flick(-14f)

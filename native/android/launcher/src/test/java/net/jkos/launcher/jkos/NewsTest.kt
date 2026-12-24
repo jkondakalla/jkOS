@@ -7,6 +7,7 @@ import net.jkos.launcher.Looks
 import net.jkos.launcher.Tones
 import net.jkos.launcher.contrast
 import net.jkos.launcher.cut
+import net.jkos.launcher.gliding
 import net.jkos.launcher.landing
 import net.jkos.launcher.press
 import org.json.JSONArray
@@ -77,13 +78,22 @@ class NewsTest {
         assertEquals("AP News" to "BBC", both.source to both.picture?.by)
     }
 
-    @Test fun `a scroll rests on a story, and a flick always goes on`() {
+    @Test fun `a held scroll rests on a story, and a flick always goes on`() {
+        assertEquals("a nudge falls back", 3, gliding(3.2f, 3, 0f, 9))
+        assertEquals("as far as it was taken", 7, gliding(6.6f, 3, 0f, 9))
+        assertEquals("a short flick", 4, gliding(3.1f, 3, 0.2f, 9)); assertEquals(2, gliding(2.9f, 3, -0.2f, 9))
+        assertEquals("a hard one goes past several", 6, gliding(3.4f, 3, 2.8f, 9))
+        assertEquals("flicked back to where it was", 3, gliding(3.4f, 3, -0.3f, 9))
+        assertEquals("no further than the ends", 9, gliding(8.8f, 8, 5f, 9)); assertEquals(0, gliding(0f, 0, -5f, 9))
+    }
+
+    @Test fun `a quick swipe is one story, a slow one the nearest`() {
         assertEquals("a nudge falls back", 3, landing(3.2f, 3, 0f, 9))
         assertEquals("past the middle it goes on", 4, landing(3.6f, 3, 0f, 9))
-        assertEquals("a short flick", 4, landing(3.1f, 3, 0.2f, 9)); assertEquals(2, landing(2.9f, 3, -0.2f, 9))
-        assertEquals("a hard one goes past several", 6, landing(3.4f, 3, 2.8f, 9))
-        assertEquals("flicked back to where it was", 3, landing(3.4f, 3, -0.3f, 9))
-        assertEquals("no further than the ends", 9, landing(8.8f, 8, 5f, 9)); assertEquals(0, landing(0f, 0, -5f, 9))
+        assertEquals("short and quick", 4, landing(3.05f, 3, 1f, 9)); assertEquals(2, landing(2.95f, 3, -1f, 9))
+        assertEquals("long and hard is still one", 4, landing(4f, 3, 30f, 9)); assertEquals(2, landing(2f, 3, -30f, 9))
+        assertEquals("flicked back to where it was", 3, landing(3.4f, 3, -4f, 9))
+        assertEquals("no further than the ends", 9, landing(9f, 9, 5f, 9)); assertEquals(0, landing(0f, 0, -5f, 9)); assertEquals(0, landing(0f, 0, 5f, 0))
     }
 
     // Names of pages as Google News really listed them on 2026-12-24, and that day's real headlines nearest to them.

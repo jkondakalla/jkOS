@@ -99,6 +99,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.jkos.launcher.jkos.Pictures
@@ -175,14 +176,27 @@ internal fun Modifier.newsTouch(all: List<Story>, peek: NewsPeek): Modifier = co
 }
 
 /**
- * The story a scroll comes to rest on, let go at [place] with enough speed for [glide] more. A flick
- * always goes on by one at least from the story it began [from], however short it was.
+ * The story a swipe comes to rest on, begun on [from] and let go at [place] going [speed] stories a second.
+ * A quick one goes on by one, however short or long it was; one let go at rest goes to the nearest.
  */
-internal fun landing(place: Float, from: Int, glide: Float, last: Int): Int {
+internal fun landing(place: Float, from: Int, speed: Float, last: Int): Int {
+    val to = if (abs(speed) < QUICK) place.roundToInt() else if ((place - from) * speed < 0) from else from + (if (speed > 0) 1 else -1)
+    return to.coerceIn(maxOf(0, from - 1), minOf(last, from + 1).coerceAtLeast(0))
+}
+private const val QUICK = 0.5f
+
+/**
+ * The story a held scroll comes to rest on, let go at [place] with enough speed for [glide] more: as far
+ * as it was taken. A flick at its end goes on by one at least from the story it began [from].
+ */
+internal fun gliding(place: Float, from: Int, glide: Float, last: Int): Int {
     val to = (place + glide).roundToInt()
     val flick = if (to == from && abs(glide) > 0.12f && (place - from) * glide > 0f) from + (if (glide > 0) 1 else -1) else to
     return flick.coerceIn(0, last)
 }
+
+/** A finger still on the glass this long, in ms, is holding on to the list; one gone by then has swiped it. */
+private const val HELD = 300L
 
 /** In dp: the paper a folded story has round its line; an unfolded one's page, at most and at least. */
 private const val ROOM = 11f
@@ -191,8 +205,8 @@ private const val LEAST_PAGE = 380f
 
 /**
  * The day's top stories on a sheet of Today's own make, drawn out from under the masthead's rule. One
- * is unfolded, and they scroll as any list does: under the finger, on with a flick, and to rest with
- * one of them whole. A tap unfolds one, a tap on the unfolded one opens its article, and a tap beside the sheet, Back or coming home closes it.
+ * is unfolded, and they move under the finger: a quick swipe anywhere on the screen goes on by one, a
+ * finger that stays on takes them as far as it likes, and it comes to rest with one of them whole. A tap unfolds one, a tap on the unfolded one opens its article, and a tap beside the sheet, Back or coming home closes it.
  */
 @Composable
 internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
@@ -211,8 +225,10 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
     var dragged by remember { mutableStateOf(false) }
     var from by remember { mutableIntStateOf(0) }
     var speed by remember { mutableFloatStateOf(0f) }
+    var held by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val decay = remember(density) { splineBasedDecay<Float>(density) }
+    LaunchedEffect(dragged) { held = false; if (dragged) { delay(HELD); held = true } }
     LaunchedEffect(peek.on, dragged) {
         if (dragged) return@LaunchedEffect
         val v = speed; speed = 0f
@@ -227,6 +243,22 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
                 drawRect(ink.paper.copy(alpha = 0.78f * p), Offset(0f, y), Size(size.width, size.height - y))
                 clipRect(top = y) { this@drawWithContent.drawContent() }
             }
+            // Anywhere on the screen, beside the sheet too. A quick swipe is one story; held, it goes as far as the finger.
+            .draggable(
+                rememberDraggableState { by ->
+                    val far = if (held) peek.last else 1
+                    val to = (place.value - by / peek.step).coerceIn(maxOf(0f, 0f + from - far), minOf(peek.last, from + far).coerceAtLeast(0).toFloat())
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { place.snapTo(to) }
+                    go(place.value.roundToInt())
+                },
+                Orientation.Vertical, enabled = peek.open,
+                onDragStarted = { from = peek.on; dragged = true },
+                onDragStopped = { v ->
+                    speed = -v / peek.step
+                    go(if (held) gliding(place.value, from, -decay.calculateTargetValue(0f, v) / peek.step, peek.last) else landing(place.value, from, speed, peek.last))
+                    dragged = false
+                },
+            )
             .then(if (peek.open) Modifier.pointerInput(Unit) { detectTapGestures { peek.open = false } } else Modifier),
     ) {
         val top = with(density) { (peek.rule.bottom - origin.y).toDp() }
@@ -242,20 +274,7 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
                     for (i in 1..6) drawRoundRect((if (ink.dark) Color.Black else ink.ink).copy(alpha = 0.045f), Offset(0f, i * 1.7f.dp.toPx() - up), Size(size.width, size.height + up), r)
                     drawRoundRect(ink.card, Offset(0f, -up), Size(size.width, size.height + up), r)
                     drawRoundRect(ink.ink.copy(alpha = 0.82f), Offset(b, -up), Size(size.width - 2 * b, size.height + up - b), r, style = Stroke(2 * b))
-                }
-                .draggable(
-                    rememberDraggableState { by ->
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { place.snapTo((place.value - by / peek.step).coerceIn(0f, peek.last.toFloat())) }
-                        go(place.value.roundToInt())
-                    },
-                    Orientation.Vertical,
-                    onDragStarted = { from = peek.on; dragged = true },
-                    onDragStopped = { v ->
-                        speed = -v / peek.step
-                        go(landing(place.value, from, -decay.calculateTargetValue(0f, v) / peek.step, peek.last))
-                        dragged = false
-                    },
-                ),
+                },
         ) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 Eyebrow("Top stories", Modifier.padding(start = CARD_PAD.dp))
