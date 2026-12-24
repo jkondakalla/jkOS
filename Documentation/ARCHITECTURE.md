@@ -312,7 +312,10 @@ in line, never their text or owner, so the PC can list them before it shuts down
   from the browser, with their own session.
 - **The assistant** (ORDECK's `assistant` card) is `@jkos/harness` running in the browser. It gives
   the model each app's declared datasets and capabilities as tools, runs reads itself, and asks
-  before every write (CONTROLS AC-15). `converse` is one step of that loop. `pnpm ai:eval` scores a
+  before every write (CONTROLS AC-15). `converse` is one step of that loop. It is built for a 9B
+  model: code, not the model, turns "friday", "next week" and "the dentist" into dates and rows, and
+  a call that looks wrong goes back to the model with what to do instead. Several changes of one kind
+  are one question. `undo` reverses the last change while the page is open. `pnpm ai:eval` scores a
   model on it.
 - **Two models:** `LAZUROS_MODEL` for everyone and `LAZUROS_UNCENSORED_MODEL` for admins (AC-14).
 

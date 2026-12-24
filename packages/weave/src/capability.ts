@@ -41,9 +41,13 @@ export interface BodyField {
   required?: boolean;
   enum?: string[];       // when type === 'enum'
   ref?: string;          // when type === 'ref': the referenced dataset, '<app>.<dataset>'
-                         // (e.g. 'beigeboard.items') — the typed stud another lego snaps onto
+                         // (e.g. 'beigeboard.items') — the typed stud another lego snaps onto.
+                         // On a 'string', the value is that dataset's field of the same name (an artist)
   default?: unknown;     // literal default if the form omits it
   max?: number;          // length cap (string/text)
+  words?: Record<string, string>; // for a value kept as a code: what a person says, and the code for
+                         // it ({ monday: '0' }). Codes join with commas; the assistant takes words only
+  implies?: Record<string, unknown>; // set together with this field by the assistant ({ kind: 'routine' })
   ai?: false;            // not offered to the assistant (@jkos/harness); the door still takes it
 
   /**

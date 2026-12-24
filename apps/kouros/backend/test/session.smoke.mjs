@@ -29,7 +29,7 @@
 //     CLOSED (not the second the timer fired); a reconnect within the grace cancels.
 //   · validation + limits — bad ids, ops, refs, an oversized queue → 400; a
 //     per-listener write rate limit and a per-listener stream cap → 429.
-//   · the declared contract — the six capabilities and the `session` dataset.
+//   · the declared contract — the seven capabilities and the `session` dataset.
 //
 //   node apps/kouros/backend/test/session.smoke.mjs
 
@@ -227,7 +227,7 @@ try {
   /* ── The declared contract ── */
   const caps = (await req('GET', '/api/capabilities')).json;
   const ids = new Set((caps.capabilities || []).map((c) => c.id));
-  for (const id of ['registerSessionDevice', 'renameSessionDevice', 'forgetSessionDevice', 'reportSessionState', 'sendSessionCommand', 'transferSession']) {
+  for (const id of ['registerSessionDevice', 'renameSessionDevice', 'forgetSessionDevice', 'reportSessionState', 'sendSessionCommand', 'playMusic', 'transferSession']) {
     ok(ids.has(id), `capability ${id} is declared`);
   }
   const cmdCap = caps.capabilities.find((c) => c.id === 'sendSessionCommand');
@@ -372,6 +372,33 @@ try {
   ok(vol.status === 202 && vol.json.target === A2, 'volume is relayed to the device it names');
   ok((await sA2.take(isCmd('volume')))?.data.args.level === 0.3, 'that device receives it');
   ok(!(await sA1.saw(isCmd('volume'), 50)), 'the output does not');
+
+  /* ── Play: a name in, the tracks out ── */
+  {
+    const lib = new (require('better-sqlite3'))(DB_PATH);
+    const song = lib.prepare('INSERT INTO tracks (id, path, title, artist, album, disc_no, track_no) VALUES (?, ?, ?, ?, ?, 1, ?)');
+    [[71, 'Two', 'Low', 'Hope', 2], [72, 'One', 'Low', 'Hope', 1], [73, 'Other', 'Else', 'Else', 1]].forEach(([id, t, a, al, n]) => song.run(id, `/m/${id}`, t, a, al, n));
+    lib.prepare('INSERT INTO books (id, path, title) VALUES (81, ?, ?)').run('/b/81', 'Dune');
+    lib.prepare('INSERT INTO progress (user_id, book_ref, position, duration, finished) VALUES (801, ?, 120, 900, 0)').run('81');
+    lib.prepare('INSERT INTO playlists (id, user_id, name, track_refs) VALUES (91, 801, ?, ?), (92, 802, ?, ?)').run('Mine', '["73","71"]', 'Theirs', '["73"]');
+    lib.close();
+    const play = (body, tok = A) => req('POST', '/api/session/play', body, tok);
+    const items = async (op) => (await sA1.take(isCmd(op)))?.data.args;
+    const p1 = await play({ artist: 'low' });
+    ok(p1.status === 202 && p1.json.items === 2 && (await items('load'))?.items.join() === 'kouros:72,kouros:71', `an artist plays their tracks in album order (got ${p1.status})`);
+    ok((await play({ album: 'Hope', when: 'next' })).status === 202 && (await items('enqueue'))?.where === 'next', 'an album is queued after this song');
+    ok((await play({ tracks: ['73'], artist: 'Else', when: 'end' })).status === 202 && (await items('enqueue'))?.items.join() === 'kouros:73', 'tracks with their artist beside them are those tracks');
+    ok((await play({ playlist: 91 })).status === 202 && (await items('load'))?.items.join() === 'kouros:73,kouros:71', 'a playlist plays in its order');
+    ok((await play({ playlist: 91, shuffle: true })).status === 202 && (await items('load'))?.items.slice().sort().join() === 'kouros:71,kouros:73', 'shuffled, it is the same songs');
+    ok((await play({ book: 81 })).status === 202 && (await items('load'))?.position_ms === 120_000, 'a book resumes where it was left');
+    ok((await play({ playlist: 92 })).status === 404, "another listener's playlist → 404");
+    ok((await play({ artist: 'Nobody' })).status === 404 && (await play({ tracks: ['73', '9999'] })).status === 404, 'a name or a track that is not there → 404, nothing played');
+    ok((await play({})).status === 400 && (await play({ artist: 'Low', book: 81 })).status === 400 && (await play({ artist: 'Low', when: 'soon' })).status === 400, 'nothing, two things or an unknown when → 400');
+    ok((await play({ artist: 'Low' }, B)).status === 409, 'with nothing open to play on → 409');
+    const pk = `smoke-${randomUUID()}`, q1 = await play({ artist: 'Low', idempotency_key: pk }), q2 = await play({ artist: 'Low', idempotency_key: pk });
+    ok(q1.status === 202 && q2.headers.get('idempotent-replay') === 'true', 'the same key plays once');
+    await sA1.take(isCmd('load'));
+  }
 
   /* ── Idempotency ── */
   const key = `smoke-${randomUUID()}`;

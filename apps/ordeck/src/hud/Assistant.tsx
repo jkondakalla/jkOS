@@ -10,7 +10,7 @@
  * read, so what the assistant was shown of the board does not stay in LazurOS either.
  */
 import { useEffect, useRef, useState } from 'react';
-import { buildCatalog, runTurn, type Catalog, type HarnessEvent, type Message, type Proposal } from '@jkos/harness';
+import { buildCatalog, runTurn, type Catalog, type HarnessEvent, type Message, type Proposal, type Undo } from '@jkos/harness';
 import { fetchCapabilities, fetchDatasets, followJob, readDataset, suiteApps, type AppId, type ReadParams, type SuiteApp } from '@jkos/weave';
 import { ChatCard, type ChatLine } from '@jkos/widget-render';
 import { command } from '../lib/command';
@@ -20,9 +20,9 @@ type Model = 'standard' | 'uncensored';
 type Line = ChatLine;
 
 /** Kept while the page is open, so moving the card or changing rooms does not lose it. */
-const kept: { history: Message[]; lines: Line[]; seen: Map<string, string>; model: Model } = { history: [], lines: [], seen: new Map(), model: 'standard' };
+const kept: { history: Message[]; lines: Line[]; seen: Map<string, string>; undo: Undo[]; model: Model } = { history: [], lines: [], seen: new Map(), undo: [], model: 'standard' };
 
-const IDEAS = ['What is still open today?', 'Is anything overdue?', 'What was I listening to?'];
+const IDEAS = ['What does this week look like?', 'Move everything overdue to tomorrow', 'Continue my audiobook', 'What is in the news?'];
 
 /** Every app the assistant may use: all that declare something, except the AI itself. */
 async function loadCatalog(): Promise<Catalog> {
@@ -45,8 +45,23 @@ function shown(type: string | undefined, v: unknown): string {
   if (type === 'date' && typeof v === 'string') {
     return new Date(`${v}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (v < now().day ? ' (past)' : '');
   }
+  if (v === null) return 'none';
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+
+type Field = { label: string; value: string };
+/** The question: which rows, and what each will hold. The same change to many rows is said once
+ *  beside all their names; different changes get a line each. Nothing is ever left out. */
+function question(p: Proposal, declared: { name: string; label?: string; type: string }[]): { subject: string | null; fields: Field[] } {
+  const fieldsOf = (c: Proposal['changes'][number]) => Object.entries(c.body).filter(([k]) => k !== 'id' || !c.subject).map(([k, v]) => {
+    const f = declared.find((x) => x.name === k);
+    return { label: f?.label ?? k.replace(/_/g, ' '), value: c.shown[k] ?? shown(f?.type, v) };
+  });
+  const each = p.changes.map((c) => ({ subject: c.subject, fields: fieldsOf(c) })), [first] = each;
+  if (each.length === 1) return first;
+  if (each.every((e) => e.subject && JSON.stringify(e.fields) === JSON.stringify(first.fields))) return { subject: each.map((e) => e.subject).join(', '), fields: first.fields };
+  return { subject: null, fields: each.map((e, i) => ({ label: e.subject ?? String(i + 1), value: e.fields.map((f) => (e.subject || e.fields.length > 1 ? `${f.label}: ${f.value}` : f.value)).join(', ') })) };
 }
 
 export function AssistantBody() {
@@ -54,7 +69,7 @@ export function AssistantBody() {
   const [model, setModel] = useState<Model>(kept.model);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<string | null>(null);   // null: not working
-  const [ask, setAsk] = useState<{ p: Proposal; fields: { label: string; value: string }[]; answer: (yes: boolean) => void } | null>(null);
+  const [ask, setAsk] = useState<{ p: Proposal; subject: string | null; fields: Field[]; answer: (yes: boolean) => void } | null>(null);
   const stop = useRef<AbortController | null>(null);
 
   const add = (l: Line) => { kept.lines = [...kept.lines, l]; setLines(kept.lines); };
@@ -87,7 +102,7 @@ export function AssistantBody() {
     try {
       const catalog = await loadCatalog();
       const r = await runTurn({
-        catalog, history: kept.history, text: text.trim(), now: now(), seen: kept.seen, signal: ctl.signal, think,
+        catalog, history: kept.history, text: text.trim(), now: now(), seen: kept.seen, undo: kept.undo, signal: ctl.signal, think,
         async read(app, dataset, params) {
           const d = await readDataset(app as AppId, dataset, params as ReadParams);
           return d.state === 'ready' || d.state === 'empty' ? { data: d.data } : { error: d.error ?? d.state };
@@ -98,15 +113,11 @@ export function AssistantBody() {
         },
         confirm: (p) => new Promise((resolve) => {
           const declared = (catalog.get(p.app)?.capabilities.get(p.action) as { body?: { name: string; label?: string; type: string }[] } | undefined)?.body ?? [];
-          const fields = Object.entries(p.body).filter(([k]) => k !== 'id' || !p.subject).map(([k, v]) => {
-            const f = declared.find((x) => x.name === k);
-            return { label: f?.label ?? k.replace(/_/g, ' '), value: shown(f?.type, v) };
-          });
           const answer = (yes: boolean) => { ctl.signal.removeEventListener('abort', no); setAsk(null); resolve(yes); };
           const no = () => answer(false);
           ctl.signal.addEventListener('abort', no);
           setStatus('Waiting for you');
-          setAsk({ p, fields, answer });
+          setAsk({ p, ...question(p, declared), answer });
         }),
         onEvent(e: HarnessEvent) {
           if (e.type === 'read') { setStatus(`Reading ${e.label}…`); add({ who: 'step', text: `Read ${e.label}` }); }
@@ -124,12 +135,12 @@ export function AssistantBody() {
     }
   }
 
-  const clear = () => { Object.assign(kept, { history: [], lines: [], seen: new Map() }); setLines([]); };
+  const clear = () => { Object.assign(kept, { history: [], lines: [], seen: new Map(), undo: [] }); setLines([]); };
   const pickModel = () => { kept.model = model === 'standard' ? 'uncensored' : 'standard'; setModel(kept.model); };
 
   return (
     <ChatCard eyebrow="ASSISTANT" source="LAZUROS" ideas={IDEAS} lines={lines} status={status} draft={q}
-      ask={ask && { title: `${ask.p.label} · ${ask.p.appLabel}`, subject: ask.p.subject, fields: ask.fields, destructive: ask.p.destructive, answer: ask.answer }}
+      ask={ask && { title: `${ask.p.label} · ${ask.p.appLabel}${ask.p.changes.length > 1 ? ` · ${ask.p.changes.length}` : ''}`, subject: ask.subject, fields: ask.fields, destructive: ask.p.destructive, answer: ask.answer }}
       onDraft={setQ} onSend={(t) => void send(t)} onStop={() => stop.current?.abort()} onClear={clear}
       toggle={{ label: model === 'standard' ? 'STANDARD MODEL' : 'UNFILTERED MODEL', on: model === 'uncensored', press: pickModel }} />
   );

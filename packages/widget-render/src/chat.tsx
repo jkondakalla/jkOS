@@ -34,7 +34,7 @@ export function ChatCard({ eyebrow, source, ideas = [], lines, ask, status, draf
           <div className="hud-chat-ask" role="group" aria-label="Confirm this change">
             <span className="hud-chat-what">{ask.title}</span>
             {ask.subject && <span className="hud-chat-subject">{ask.subject}</span>}
-            {ask.fields.length > 0 && <dl>{ask.fields.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
+            {ask.fields.length > 0 && <dl>{ask.fields.map((f, i) => <div key={i}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
             <div className="hud-chat-row">
               <button type="button" className="hud-w-action" style={vars({ '--w-tone': `var(--color-${ask.destructive ? 'danger' : 'accent'})` })} onClick={() => ask.answer(true)}>{ask.destructive ? 'DELETE' : 'DO IT'}</button>
               <button type="button" className="hud-w-action" style={vars({ '--w-tone': 'var(--color-muted)' })} onClick={() => ask.answer(false)}>NO</button>

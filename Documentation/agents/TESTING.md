@@ -36,7 +36,7 @@ pnpm --filter @jkos/weave test                 # weave + lego + idempotency + sc
 pnpm --filter @jkos/lazuros-backend test       # LazurOS against a pretend Ollama
 pnpm --filter @jkos/angelos-backend test       # the news against pretend outlets and a pretend LazurOS
 pnpm --filter @jkos/harness test               # the assistant's loop against a scripted model
-pnpm ai:eval --model qwen3.5:9b                # scores a REAL model on 18 requests; needs Ollama, NOT on the gate
+pnpm ai:eval --model qwen3.5:9b                # scores a REAL model on 89 requests; needs Ollama, NOT on the gate
 pnpm --filter @jkos/widgets test               # the widget vocabulary: manifest, validator, walker, hrefs
 bash jkos-deploy/scripts/selftest.sh           # deploy-pipeline dry-run (read-only)
 cd music && ./.venv/bin/python -m unittest discover   # music/ — NOT on the node gate
@@ -238,8 +238,8 @@ Chained into `apps/kouros/backend/package.json`'s `test` script and
 
 | File | Assertions | Owns |
 |------|-----------|------|
-| `harness.mjs` | 56 | The assistant's loop with a scripted model: tools derived from declarations, no write without a yes, the confirmation naming the app's own row, a write to a row never read being refused, and an unreadable filter being an error instead of ignored. |
-| `eval.mjs` | — | Off-gate. 18 requests against a real model (`pnpm ai:eval`). One run is noisy; compare models with `--runs 3`. |
+| `harness.mjs` | 87 | The assistant's loop with a scripted model: tools derived from declarations, no write without a yes, the confirmation naming the app's own row, a write to a row never read being refused, and an unreadable filter being an error instead of ignored. Also names and day words resolved before they are shown, a name two rows share being asked about, one question for several changes, undo, and an answer that claims a change nobody made. |
+| `eval.mjs` | — | Off-gate. 89 requests against a real model (`pnpm ai:eval`), scored on what changed. One run is noisy; compare models with `--runs 3`, and one part with `--only fresh:`. The harness is tuned on these, so a high score here proves less than it seems: write new requests before believing a change helped. |
 
 ### Cross-system and the conformance gates (root `test/` + `packages/suite-prober/` + scripts)
 

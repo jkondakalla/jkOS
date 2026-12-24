@@ -17,6 +17,9 @@
 //
 // The invalidation bus key is DERIVED from the app id via resourceKey (ToDo A5), not a
 // free-typed 'beigeboard.items' repeated on each capability + the dataset.
+/** cadence_days as a person says it. */
+const WEEKDAYS = { monday: '0', tuesday: '1', wednesday: '2', thursday: '3', friday: '4', saturday: '5', sunday: '6', weekdays: '0,1,2,3,4', weekend: '5,6', daily: '0,1,2,3,4,5,6' };
+
 const { resourceKey } = require('@jkos/suite-manifest');
 const { defineActivity, canonicalTime, extRef, checkExtRefDoc, extRefFieldDoc, idempotencyBodyField } = require('@jkos/weave/activity'); // D6/D7 (lean subpath — this file is imported as DATA by the prober)
 // ITEM_SHAPE is DERIVED (ARCH-1) from the one per-column list in src/item-fields —
@@ -133,7 +136,7 @@ const CAPABILITIES = {
         // are the routine. The occurrences it produces are plain tasks a peer reads
         // through the `items` dataset like any other, with no routine concept
         // needed; see src/routines.js.
-        { name: 'cadence_days',   type: 'string', label: 'Routine: days (offsets from Monday, "0,2,4")', ai: false },
+        { name: 'cadence_days',   type: 'string', label: 'Repeats every week on these days (offsets from Monday, "0,2,4")', words: WEEKDAYS, implies: { kind: 'routine' } },
         { name: 'cadence_count',  type: 'number', label: 'Routine: times per week', ai: false },
         // The routine DOCUMENT — steps and progression rules (src/routine-spec.js).
         // Declared here for the same reason the cadence is: a peer creating a
@@ -606,7 +609,7 @@ const DATASETS = {
         + 'author checks a cadence before committing to it.',
     },
     {
-      id: 'routineRevisions', label: "A routine's revision history", path: '/routines/:id/revisions',
+      id: 'routineRevisions', ai: false, label: "A routine's revision history", path: '/routines/:id/revisions',
       cardinality: 'one',
       filters: [],
       item: [
@@ -623,7 +626,7 @@ const DATASETS = {
       doc: 'Every committed version of the routine document, newest first.',
     },
     {
-      id: 'routineVocabulary', label: 'The routine authoring vocabulary', path: '/routines/vocabulary',
+      id: 'routineVocabulary', ai: false, label: 'The routine authoring vocabulary', path: '/routines/vocabulary',
       cardinality: 'one',
       filters: [],
       doc: 'Every cadence, progression, unit and field a routine document may use — the '
@@ -631,7 +634,7 @@ const DATASETS = {
         + 'this; an AI author validates against it before submitting.',
     },
     {
-      id: 'routinePrompt', label: 'The generated routine-authoring prompt', path: '/routines/prompt',
+      id: 'routinePrompt', ai: false, label: 'The generated routine-authoring prompt', path: '/routines/prompt',
       cardinality: 'one',
       filters: [],
       item: [

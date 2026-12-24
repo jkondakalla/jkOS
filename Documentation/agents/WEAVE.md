@@ -60,8 +60,15 @@ then checks its own answer before serving it.
 **What the assistant is offered.** ORDECK's assistant (`@jkos/harness`) turns every declared
 dataset and capability into a tool, so a new app is usable by it with no extra work. To keep
 something out, declare `ai: false` on a capability (an import door) or on one body field
-(a colour, an internal ref). The door still accepts it; the model just never sees it. Labels are
-what the model reads, so name a field the way a person would say it.
+(a colour, an internal ref) or a dataset (an app's own machinery). The door still accepts it; the
+model just never sees it. Labels are what the model reads, so name a field the way a person would say it.
+
+Three more things on a body field help a small model get a write right:
+
+- `ref: '<app>.<dataset>'` lets it write a name, which the harness looks up. On a `ref` or a `json` list
+  the id is sent; on a `string` the row's own value of that field is sent (`playMusic`'s `artist`).
+- `words: { monday: '0', … }` for a value stored as a code. The model may only use the words.
+- `implies: { kind: 'routine' }` sets other fields whenever this one is set.
 
 ### 2b · The ext_ref namespace (BB-5)
 

@@ -60,6 +60,8 @@ export interface DatasetDef {
   filters?: FilterField[];   // query params the list endpoint honours (kind, since, …),
                              // carrying their own enforcement mapping (column/op)
   item?: BodyField[];        // the fields of one row ('many') or of the document ('one')
+  ai?: false;                // not offered to the assistant (@jkos/harness): an app's own machinery,
+                             // or a read that goes out to the network. The door is unchanged
   scopes?: string[];         // fine read gate, if the collection is scoped
   invalidates?: string[];    // the resource key writers bump (e.g. 'beigeboard.items') so a
                              // reader can subscribe its poll to live writes

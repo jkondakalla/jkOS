@@ -21,6 +21,7 @@ const { trackCoverUrl, bookCoverUrl } = require('../art');
 //   POST   /api/session/state           the OUTPUT device's report of what it is doing
 //   POST   /api/session/commands        relay one command to the output (or a volume
 //                                       to a named device)
+//   POST   /api/session/play            say what to play; the server finds the tracks and relays
 //   POST   /api/session/transfer        make another device the output
 //
 // Security: every route is behind weaveAuth (server.js's /api gate) and every write
@@ -98,6 +99,28 @@ function createSessionRouter({ db, store, hub, offlineGraceMs = OFFLINE_GRACE_MS
   const stale = new Map();
 
   const uid = (req) => req.user && req.user.sub;
+
+  /** Relay one command to a device, once per idempotency key, and answer. */
+  function relay(res, { userId, key, scope, from = null, op, args, target: named, extra }) {
+    let out;
+    try {
+      out = withIdempotency(db, {
+        scope, userId, key,
+        write: () => {
+          const target = named || store.session(userId).active_device;
+          if (!target || !hub.online(userId).has(target)) throw new NoTarget(target);
+          const id = key || randomUUID();
+          hub.sendTo(userId, target, 'command', { id, from, op, args });
+          return { status: 202, body: { relayed: true, target, id, ...extra } };
+        },
+      });
+    } catch (e) {
+      if (!(e instanceof NoTarget)) throw e;
+      return conflict(res, 'NO_ACTIVE_DEVICE', 'No device is online to take that command', { target: e.target });
+    }
+    if (out.replayed) res.set('Idempotent-Replay', 'true');
+    res.status(out.status).json(out.body);
+  }
   /* What is playing, as a reader outside KourOS can show it. The session carries only a
      ref (`kouros:<id>`, `book:<id>`, or a bare legacy id); a peer — an ORDECK widget —
      cannot resolve that without reading this app's catalog, so the snapshot resolves it:
@@ -407,26 +430,78 @@ function createSessionRouter({ db, store, hub, offlineGraceMs = OFFLINE_GRACE_MS
        before, because a key that DID relay must replay its 202 even if the output
        has since gone — the command was delivered, and saying otherwise invites a
        third attempt. */
-    let out;
-    try {
-      out = withIdempotency(db, {
-        scope: 'kouros.session.commands', userId, key,
-        write: () => {
-          // A volume goes to the device it names; everything else to the output.
-          const target = op === 'volume' ? args.device : store.session(userId).active_device;
-          if (!target || !hub.online(userId).has(target)) throw new NoTarget(target);
-          const id = key || randomUUID();
-          hub.sendTo(userId, target, 'command', { id, from, op, args });
-          return { status: 202, body: { relayed: true, target, id } };
-        },
-      });
-    } catch (e) {
-      if (!(e instanceof NoTarget)) throw e;
-      return conflict(res, 'NO_ACTIVE_DEVICE', 'No device is online to take that command', { target: e.target });
-    }
-    if (out.replayed) res.set('Idempotent-Replay', 'true');
-    res.status(out.status).json(out.body);
+    // A volume goes to the device it names; everything else to the output.
+    relay(res, { userId, key, scope: 'kouros.session.commands', from, op, args, target: op === 'volume' ? args.device : null });
   });
+
+  /* ── Play ────────────────────────────────────────────────────────────────────
+     The same two commands (`load`, `enqueue`) for a caller that knows a name and not the
+     tracks behind it. What it finds goes through V.command like a client's own queue. */
+  router.post('/api/session/play', (req, res) => {
+    if (throttle(req, res)) return;
+    const userId = uid(req), b = req.body || {};
+    const keyErr = idempotencyKeyError(b);
+    if (keyErr) return res.status(400).json({ error: keyErr, code: 'VALIDATION' });
+    const when = b.when ?? 'now';
+    if (!['now', 'next', 'end'].includes(when)) return bad(res, 'when must be now, next or end');
+    if (b.shuffle != null && typeof b.shuffle !== 'boolean') return bad(res, 'shuffle must be a boolean');
+    const found = whatToPlay(userId, b);
+    if (found.error) return res.status(found.status ?? 400).json({ error: found.error });
+    const items = b.shuffle ? shuffled(found.items) : found.items;
+    const r = V.command(when === 'now'
+      ? { op: 'load', args: { items, startIndex: 0, position_ms: found.position_ms ?? null, context: found.context ?? null } }
+      : { op: 'enqueue', args: { items, where: when } });
+    if (r.error) return bad(res, r.error);
+    relay(res, { userId, key: idempotencyKeyOf(b), scope: 'kouros.session.play', op: r.ok.op, args: r.ok.args, extra: { items: items.length } });
+  });
+
+  function shuffled(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  /** { items, context, position_ms } for a play request, or { error, status }. */
+  function whatToPlay(userId, b) {
+    const given = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+    const named = ['playlist', 'tracks', 'book'].filter((k) => given(b[k]));
+    // Tracks by an artist are those tracks; the artist beside them says nothing more.
+    if (!given(b.tracks) && (given(b.artist) || given(b.album))) named.push('artist or album');
+    if (named.length !== 1) return { error: 'Name one thing to play: an artist, an album, a playlist, tracks or a book' };
+    for (const k of ['artist', 'album']) if (given(b[k]) && (typeof b[k] !== 'string' || b[k].length > 300)) return { error: `${k} must be text` };
+    const id = (v) => (V.ref(v) == null ? null : Number(String(v).replace(/^\w+:/, '')));
+    const missing = (what) => ({ error: `No such ${what}`, status: 404 });
+    const asRefs = (ids) => {
+      const has = db.prepare('SELECT 1 FROM tracks WHERE id = ?');
+      return ids.map(id).filter((n) => n != null && has.get(n)).map((n) => `kouros:${n}`);
+    };
+    if (given(b.book)) {
+      const book = db.prepare('SELECT id FROM books WHERE id = ?').get(id(b.book));
+      if (!book) return missing('book');
+      const at = db.prepare('SELECT position, finished FROM progress WHERE user_id = ? AND CAST(book_ref AS INTEGER) = ?').get(userId, book.id);
+      return { items: [`book:${book.id}`], context: `book/${book.id}`, position_ms: at && !at.finished ? Math.round((at.position || 0) * 1000) : 0 };
+    }
+    if (given(b.tracks)) {
+      if (!Array.isArray(b.tracks) || b.tracks.length > V.MAX_QUEUE) return { error: `tracks must be a list of at most ${V.MAX_QUEUE} track ids` };
+      const items = asRefs(b.tracks);
+      return items.length === b.tracks.length ? { items } : missing('track');
+    }
+    if (given(b.playlist)) {
+      const p = db.prepare('SELECT id, track_refs FROM playlists WHERE id = ? AND user_id = ?').get(id(b.playlist), userId);
+      if (!p) return missing('playlist');
+      let ids = [];
+      try { ids = JSON.parse(p.track_refs || '[]'); } catch { /* an unreadable list plays as an empty one */ }
+      const items = asRefs(Array.isArray(ids) ? ids : []);
+      return items.length ? { items, context: `playlist/${p.id}` } : { error: 'That playlist is empty' };
+    }
+    const where = [], params = [];
+    if (given(b.artist)) { where.push('(LOWER(artist) = LOWER(?) OR LOWER(albumartist) = LOWER(?))'); params.push(b.artist.trim(), b.artist.trim()); }
+    if (given(b.album)) { where.push('LOWER(album) = LOWER(?)'); params.push(b.album.trim()); }
+    const rows = db.prepare(`SELECT id, artist, album FROM tracks WHERE ${where.join(' AND ')} ORDER BY year, album, disc_no, track_no, id LIMIT ${V.MAX_QUEUE}`).all(...params);
+    if (!rows.length) return { error: `Nothing here by that name (${[b.album, b.artist].filter(given).join(', ')})`, status: 404 };
+    const of = (v) => encodeURIComponent(v);
+    return { items: rows.map((t) => `kouros:${t.id}`), context: given(b.album) ? `album/${of(rows[0].artist)}/${of(rows[0].album)}` : `artist/${of(rows[0].artist)}` };
+  }
 
   /* ── Transfer ────────────────────────────────────────────────────────────────── */
   router.post('/api/session/transfer', (req, res) => {

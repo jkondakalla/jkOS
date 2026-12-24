@@ -104,7 +104,7 @@ const PLAYLISTS = defineCollection({
   fields: [
     { name: 'name',        type: 'string', label: 'Name', required: true, max: 200 },
     { name: 'description', type: 'text',   label: 'Description' },
-    { name: 'track_refs',  type: 'string', label: 'Track ids, in order (JSON array)', list: true },
+    { name: 'track_refs',  type: 'string', label: 'Tracks, in order', ref: 'kouros.tracks', list: true },
   ],
 });
 
@@ -292,7 +292,7 @@ const QUEUE_SCHEMA = 'packages/player/src/core/queue.ts';            // @jkos/pl
 const DEVICE_ID_FIELD = { name: 'deviceId', type: 'string', label: 'This device\'s id (a UUID it generated)', required: true };
 
 const SESSION_DATASET = {
-  id: 'session', label: 'The listening session', path: '/session',
+  id: 'session', label: 'What is playing now, on which device', path: '/session',
   cardinality: 'one',
   filters: [],
   item: [
@@ -397,11 +397,19 @@ const SESSION_CAPABILITIES = [
       + 'server stamps the report\'s time itself; a client clock is never trusted.',
   },
   {
-    id: 'sendSessionCommand', label: 'Send a command to the output', method: 'POST', path: '/session/commands',
+    id: 'sendSessionCommand', label: 'Control what is playing: pause, play, next, prev, sleep timer, shuffle, volume', method: 'POST', path: '/session/commands',
     body: [
       { name: 'op', type: 'enum', label: 'What to do', required: true, enum: COMMAND_OPS },
-      { name: 'args', type: 'json', label: 'The op\'s arguments (validate.js\'s COMMANDS)', schema: 'apps/kouros/backend/src/session/validate.js' },
-      { name: 'from', type: 'string', label: 'The sending device\'s id — omitted when not sent from a device (a routine)' },
+      { name: 'args', type: 'json', label: 'What the op needs (validate.js\'s COMMANDS)', schema: 'apps/kouros/backend/src/session/validate.js', item: [
+        { name: 'mode', type: 'string', label: 'sleep: off, 15, 30, 45, 60 (minutes) or segment (end of chapter); repeat: off, all or one' },
+        { name: 'on', type: 'boolean', label: 'shuffle: on or off' },
+        { name: 'delta_ms', type: 'number', label: 'skip: how far, in milliseconds; negative goes back' },
+        { name: 'position_ms', type: 'number', label: 'seek: where to, in milliseconds' },
+        { name: 'dir', type: 'enum', enum: ['next', 'prev'], label: 'segment: which chapter' },
+        { name: 'device', type: 'string', label: 'volume: the id of the device, from the session' },
+        { name: 'level', type: 'number', label: 'volume: 0 to 1' },
+      ] },
+      { name: 'from', type: 'string', label: 'The sending device\'s id — omitted when not sent from a device (a routine)', ai: false },
       idempotencyBodyField(),
     ],
     returns: [
@@ -415,6 +423,30 @@ const SESSION_CAPABILITIES = [
       + 'never plays. 409 NO_ACTIVE_DEVICE when no such device is online: the caller then takes '
       + 'the output itself (transferSession), the way the device you touch becomes the one '
       + 'playing. A repeated idempotency_key relays once and replays the first reply.',
+  },
+  {
+    id: 'playMusic', label: 'Play or queue an artist, album, playlist, tracks or audiobook', method: 'POST', path: '/session/play',
+    body: [
+      { name: 'artist', type: 'string', label: 'Everything by this artist', max: 300, ref: 'kouros.artists' },
+      { name: 'album', type: 'string', label: 'This album', max: 300, ref: 'kouros.albums' },
+      { name: 'playlist', type: 'ref', label: 'This playlist of yours', ref: 'kouros.playlists' },
+      { name: 'tracks', type: 'json', of: 'string', label: 'These tracks, in this order', ref: 'kouros.tracks' },
+      { name: 'book', type: 'ref', label: 'This audiobook, from where you left it', ref: 'kouros.books' },
+      { name: 'when', type: 'enum', enum: ['now', 'next', 'end'], label: 'Play now, after this song, or at the end of the queue', required: true, default: 'now' },
+      { name: 'shuffle', type: 'boolean', label: 'In a random order' },
+      idempotencyBodyField(),
+    ],
+    returns: [
+      { name: 'relayed', type: 'boolean', label: 'Delivered to the output' },
+      { name: 'target', type: 'string', label: 'The device it went to' },
+      { name: 'id', type: 'string', label: 'The relayed command\'s id' },
+      { name: 'items', type: 'number', label: 'How many tracks (or the one book) it was' },
+    ],
+    invalidates: [SESSION_KEY], scopes: ['kouros:write'],
+    doc: 'Says WHAT to play and lets the server find the tracks, for a caller that holds no '
+      + 'library: the assistant, a routine. Name one of artist, album (with or without its artist), '
+      + 'playlist, tracks or book. It is sendSessionCommand\'s `load` or `enqueue` underneath, so the '
+      + 'output plays it and 409 NO_ACTIVE_DEVICE still means nothing is open to play on.',
   },
   {
     // Idempotent by construction: it SETS the output.
@@ -1047,6 +1079,11 @@ const RECAP_DATASET = {
   ],
 };
 
+/** Not offered to the assistant: the pulsarmap's own geometry and rails, a search that goes out
+ *  to iTunes, and what KourOS noted about the listener, which is theirs to look at on its page. */
+const NOT_FOR_AI = new Set(['discoverStats', 'discoverMesh', 'discoverMap', 'discoverNear', 'discoverRun', 'discoverRadio', 'discoverHome',
+  'metadataSearch', 'signals', 'signalSettings', 'signalExport', 'signalTotals']);
+
 const DATASETS = {
   app: 'kouros',
   version: 1,
@@ -1057,7 +1094,7 @@ const DATASETS = {
     ...META.datasets,
     SESSION_DATASET,
     ...SIGNAL_DATASETS, RECAP_DATASET,
-  ],
+  ].map((d) => (NOT_FOR_AI.has(d.id) ? { ...d, ai: false } : d)),
 };
 
 module.exports = {

@@ -58,7 +58,8 @@ function sqlDefault(field) {
 // Project a CollectionField to the public BodyField (the GUI/AI-facing stud). `opts`
 // drops `required` for a partial-update body.
 function toBodyField(field, { required = field.required } = {}) {
-  const b = { name: field.name, type: field.type }
+  // A `list` field is written as the array it is read as, so it is declared as one.
+  const b = field.list ? { name: field.name, type: 'json', of: field.type } : { name: field.name, type: field.type }
   if (field.label) b.label = field.label
   if (required) b.required = true
   if (field.enum) b.enum = field.enum
@@ -171,7 +172,8 @@ function defineCollection(def) {
       .filter((f) => f.filter)
       .map((f) => {
         const op = f.filter === true ? 'eq' : f.filter
-        const b = toBodyField(f, { required: false })
+        // A query param is always one value, a list field's included.
+        const b = toBodyField({ ...f, list: false }, { required: false })
         delete b.required
         delete b.default
         return { ...b, column: f.name, op }
