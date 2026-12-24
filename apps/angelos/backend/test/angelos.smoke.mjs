@@ -78,6 +78,13 @@ try {
   ok(one(item('A headline long enough to keep', 'x', 1, 'http://news.example/a'))?.url === 'https://news.example/a', 'an http link is raised to https');
   ok(parseFeed('<feed><entry><title>An Atom headline of some length</title><link rel="alternate" href="https://a.example/1"/><updated>2026-12-23T10:00:00Z</updated></entry></feed>').length === 1, 'Atom reads too');
   ok(one(`<item><title>US and China agree on trade pact - Reuters</title><source url="https://www.reuters.com">Reuters</source><description>&lt;a&gt;x&lt;/a&gt;</description><link>https://news.google.com/x</link><pubDate>${ago(1)}</pubDate></item>`)?.title === 'US and China agree on trade pact', "Google News' outlet suffix is dropped");
+  const listed = (t) => one(`<item><title>${t.replaceAll('&', '&amp;')} - AP News</title><source url="https://apnews.com">AP News</source><link>https://news.google.com/x</link><pubDate>${ago(1)}</pubDate></item>`);
+  const PAGES = ['U.S. News: Top U.S. News Today', 'NFL Scores, News & Stats | Latest Super Bowl News', 'Los Angeles Chargers Sports News & Analysis', 'Minnesota Timberwolves at Milwaukee Bucks - NBA Game Summary',
+    "Connecticut Huskies men's basketball", 'Oil and gas industry', 'The Briefing with Jen Psaki – 12/23/26', 'Benjamin Netanyahu', 'Middle East and north Africa'];
+  ok(PAGES.every((t) => !listed(t)), `a topic page's name is no headline (kept: ${PAGES.filter(listed).join('; ')})`);
+  const REAL = ['AI can help manage your finances. Banks have concerns', 'The complicated politics of Clint Eastwood', '2027: The year of unfinished wars?', 'EXCLUSIVE: GTCR nears deal to acquire Applied Systems, sources say'];
+  ok(REAL.every(listed), `and a real one is kept (lost: ${REAL.filter((t) => !listed(t)).join('; ')})`);
+  ok(one(item('Senate Passes Farm Bill After Long Night', 'x', 1)), "an outlet's own feed may write in capitals");
   ok(one(`<item><title>From the far future with love</title><link>https://a.example/</link><pubDate>Fri, 01 Jan 2100 00:00:00 GMT</pubDate></item>`).at <= Date.now(), 'a date in the future counts as now');
   const t0 = Date.now(); parseFeed('<item>'.repeat(200_000)); parseFeed(`<item><link ${'a '.repeat(500_000)}`); ok(Date.now() - t0 < 1500, 'a hostile feed cannot stall the parser');
 
@@ -90,6 +97,7 @@ try {
   const ids = new Set(SOURCES.map((s) => s.id));
   ok(ids.size === SOURCES.length && [...REPUTE, ...Object.keys(OPEN)].every((id) => ids.has(id)), 'every ranked or readable outlet is in the table, once');
   ok(SOURCES.every((s) => s.feeds.every((f) => f.url.startsWith('https://')) && [null, -2, -1, 0, 1, 2].includes(s.lean)), 'feeds are https and leanings on the scale');
+  ok(['ap', 'usatoday'].every((id) => /site%3A[a-z.]+%2F(article|story)%20/.test(SOURCES.find((s) => s.id === id).feeds[0].url)), 'an outlet whose articles have a path is asked for those alone');
   ok(REPUTE[0] === 'ap' && REPUTE[1] === 'reuters', 'the wires come first');
   ok(quoted([{ n: 1, text: [] }, { n: 2, text: ['The U.S. Treasury agreed. Then it rained. Nobody came.'] }]).summary === 'The U.S. Treasury agreed. Then it rained.', 'a quoted report takes whole sentences');
   ok(cluster([{ id: 'a', title: 'Trump signs order', at: 0 }, { id: 'b', title: 'Storm hits coast', at: 0 }]).length === 2 && typeof tell === 'function', 'unrelated headlines stay apart');
@@ -155,11 +163,12 @@ try {
   ok(db.prepare("SELECT group_concat(name) AS n FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite%'").get().n.split(',').sort().join() === 'articles,feeds,reports,settings', 'there is no table of who read what');
   let refused = false; try { db.prepare("INSERT INTO articles (id, source, title, url, at) VALUES ('x', 'bbc', 't', 'javascript:1', 1)").run(); } catch { refused = true; }
   ok(refused, 'the database itself refuses a link that is not https');
+  db.prepare("INSERT INTO articles (id, source, title, url, at) VALUES ('page', 'ap', 'U.S. News: Top U.S. News Today', 'https://news.google.com/p', ?)").run(Date.now());
   server.stop();
   feedsUp = false;
   await new Promise((r) => setTimeout(r, 300));
   await boot({ cwd: BACKEND, port: PORT, service: 'angelos', env });
   const again = (await req('GET', '/api/stories')).json;
-  ok(again.length === 3 && again.find((s) => s.id === ruling.id)?.report === true, 'after a restart with the feeds down, the same stories and reports are there');
+  ok(again.length === 3 && again.find((s) => s.id === ruling.id)?.report === true, 'after a restart with the feeds down, the same stories and reports are there, and no page kept from before');
   ok(/feeds are failing/.test((await req('GET', '/health', null)).json?.degraded ?? ''), 'and health says the feeds are failing');
 } catch (e) { crashed(e); } finally { done(); }

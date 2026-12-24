@@ -3,7 +3,7 @@
 // arriving more than FRESH_MS after the last round starts the next one, and waits for it only briefly.
 const { createHash } = require('node:crypto');
 const { SOURCES, BY_ID, OPEN, repute } = require('./sources');
-const { readFeed } = require('./feeds');
+const { readFeed, isHeadline } = require('./feeds');
 const { cluster, keepIds, tell, weight, side, WINDOW_MS } = require('./stories');
 
 const FRESH_MS = 10 * 60_000, KEEP_MS = 7 * 86_400_000, PATIENCE_MS = 6000, AT_ONCE = 16;
@@ -24,7 +24,7 @@ function createDesk({ db, feedsBase }) {
   let stories = [], at = 0, round = null;
 
   function arrange() {
-    const groups = keepIds(cluster(q.recent.all(Date.now() - WINDOW_MS).filter((a) => BY_ID.has(a.source))));
+    const groups = keepIds(cluster(q.recent.all(Date.now() - WINDOW_MS).filter((a) => BY_ID.has(a.source) && (!BY_ID.get(a.source).google || isHeadline(a.title)))));
     db.transaction(() => { for (const g of groups) for (const a of g.articles) q.story.run(g.id, a.id, g.id); })();
     const now = Date.now();
     stories = groups.map((g) => tell(g, table)).map((s) => ({ ...s, weight: weight(s, now) })).sort((a, b) => b.weight - a.weight);

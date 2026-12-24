@@ -41,6 +41,16 @@ const when = (raw) => Date.parse(raw.trim().replace(/\b(E|C|P)[SD]T$/, (z) => ZO
 /* Round-ups name every story of the day, so they would tie unrelated ones together. */
 const ROUNDUP = /\b(morning|evening|daily|weekend|news) (briefing|brief|wrap|digest|newsletter|quiz)\b|\bhow to watch\b|\bcrossword\b|\bhoroscope\b|\bwordle\b|\bconnections hints\b|\bcoupons?\b|\bpromo codes?\b/i;
 
+/* Lowercase in a page's name too ("Middle East and north Africa"). */
+const LITTLE = new Set('a an and as at but by for from in into is it its of off on or over per than the to up via vs with without north south east west'.split(' '));
+/** Whether a title from Google News is a story's, not a topic or section page's ("U.S. News: Top U.S. News
+ *  Today", "Baltimore Ravens"): those carry today's date as well. The outlets read there write a headline as
+ *  a sentence, so it has a word of its own in lowercase; a page's name has none. PURE. */
+function isHeadline(title) {
+  const words = title.trim().split(/\s+/);
+  return words.length >= 5 && words.some((w) => /^["'“‘(]*\p{Ll}/u.test(w) && !LITTLE.has(w.replace(/[^\p{L}]/gu, '')));
+}
+
 /** [{ title, summary, url, at }] of one feed document. PURE. */
 function parseFeed(xml, now = Date.now()) {
   const kind = xml.includes('<entry') && !xml.includes('<item') ? 'entry' : 'item';
@@ -57,7 +67,7 @@ function parseFeed(xml, now = Date.now()) {
     if (outlet && title.endsWith(` - ${outlet}`)) title = title.slice(0, -outlet.length - 3);   // Google News adds it
     const url = httpsUrl(text(tag(x, 'link'), 4000) || entities(x.match(/<link\b[^>]{0,400}?\bhref=["']([^"']{1,2000})/)?.[1] ?? ''));
     const t = when(text(tag(x, 'pubDate') || tag(x, 'published') || tag(x, 'dc:date') || tag(x, 'updated'), 80));
-    if (title.length < 16 || /^\w+\.? \d+, \d{4}$/.test(title) || !url || !Number.isFinite(t) || ROUNDUP.test(title)) continue;
+    if (title.length < 16 || /^\w+\.? \d+, \d{4}$/.test(title) || !url || !Number.isFinite(t) || ROUNDUP.test(title) || (outlet && !isHeadline(title))) continue;
     const summary = outlet ? '' : text(tag(x, 'description') || tag(x, 'summary'), 320);
     out.push({ title, summary: summary === title ? '' : summary, url, at: Math.min(t, now) });
   }
@@ -91,4 +101,4 @@ async function readFeed(url, { etag, modified, timeoutMs = 10_000 } = {}) {
   return { articles, etag: r.headers.get('etag'), modified: r.headers.get('last-modified') };
 }
 
-module.exports = { parseFeed, readFeed, readBody, text, AGENT };
+module.exports = { parseFeed, isHeadline, readFeed, readBody, text, AGENT };

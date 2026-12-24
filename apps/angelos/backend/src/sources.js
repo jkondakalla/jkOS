@@ -8,6 +8,8 @@
 // An outlet that offers no feed (Reuters) or turns feed readers away (AP) is read through Google
 // News' public feed of that outlet, which Google offers to personal, non-commercial readers. Its
 // links pass through Google on the way to the article. No outlet's refusal is worked around.
+// Google lists an outlet's topic pages beside its articles, so where articles have a path of their own
+// only that is asked for; feeds.js turns away the pages that are left.
 
 const SECTIONS = ['world', 'us', 'politics', 'business', 'tech', 'science', 'health', 'sports', 'culture'];
 
@@ -19,7 +21,7 @@ const fox = (p) => `https://moxie.foxnews.com/google-publisher/${p}.xml`;
 
 /* id | name | country | lean | feeds: [url, section] */
 const TABLE = [
-  ['ap', 'AP News', 'US', 0, [[google('apnews.com')]]],
+  ['ap', 'AP News', 'US', 0, [[google('apnews.com/article')]]],
   ['reuters', 'Reuters', 'UK', 0, [[google('reuters.com')]]],
   ['bbc', 'BBC', 'UK', 0, [[bbc('news/')], [bbc('news/world/'), 'world'], [bbc('news/business/'), 'business'], [bbc('news/technology/'), 'tech'], [bbc('news/science_and_environment/'), 'science'], [bbc('sport/'), 'sports']]],
   ['npr', 'NPR', 'US', -1, [['https://feeds.npr.org/1001/rss.xml']]],
@@ -27,7 +29,7 @@ const TABLE = [
   ['nyt', 'New York Times', 'US', -1, [[nyt('HomePage')], [nyt('World'), 'world'], [nyt('Politics'), 'politics'], [nyt('Business'), 'business'], [nyt('Technology'), 'tech']]],
   ['wapo', 'Washington Post', 'US', -1, [['https://feeds.washingtonpost.com/rss/politics', 'politics'], ['https://feeds.washingtonpost.com/rss/world', 'world']]],
   ['wsj', 'Wall Street Journal', 'US', 0, [[dow('RSSWorldNews'), 'world'], [dow('RSSUSnews'), 'us']]],
-  ['usatoday', 'USA Today', 'US', -1, [[google('usatoday.com')]]],
+  ['usatoday', 'USA Today', 'US', -1, [[google('usatoday.com/story')]]],
   ['cnn', 'CNN', 'US', -1, [[google('cnn.com')]]],
   ['msnow', 'MS NOW', 'US', -2, [[google('ms.now')]]],
   ['abc', 'ABC News', 'US', -1, [['https://abcnews.go.com/abcnews/topstories']]],
@@ -103,7 +105,7 @@ const TABLE = [
 ];
 
 const SOURCES = TABLE.map(([id, name, country, lean, feeds]) => ({
-  id, name, country, lean, feeds: feeds.map(([url, section = null]) => ({ url, section })),
+  id, name, country, lean, google: feeds.some(([url]) => url.startsWith('https://news.google.com/')), feeds: feeds.map(([url, section = null]) => ({ url, section })),
 }));
 const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 
