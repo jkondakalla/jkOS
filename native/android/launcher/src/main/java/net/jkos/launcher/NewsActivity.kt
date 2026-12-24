@@ -365,7 +365,7 @@ fun NewsSettingsView(m: NewsModel, act: NewsActions) = NewsPage("News settings",
     val ink = LocalInk.current
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = underHeader(), bottom = aboveFoot())) {
         Group("On Home") {
-            SwitchRow("Headline beside the date", m.on, "Tap it for the article. Hold it for the top stories") { act.ticker(on = !m.on) }
+            SwitchRow("Headline beside the date", m.on, "Tap it for the top stories") { act.ticker(on = !m.on) }
             if (m.on) {
                 Segments("A new one every", listOf(15 to "15 min", 30 to "30 min", 60 to "Hour"), m.every) { act.ticker(every = it) }
                 if (m.account != null) Segments("Taken from", listOf(false to "Top stories", true to "Your topics"), m.following) { act.ticker(following = it) }

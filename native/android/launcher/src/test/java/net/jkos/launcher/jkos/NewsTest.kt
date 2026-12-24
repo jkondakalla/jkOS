@@ -1,5 +1,6 @@
 package net.jkos.launcher.jkos
 
+import net.jkos.launcher.landing
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -20,6 +21,15 @@ class NewsTest {
     private val hour = 3_600_000L
     private fun story(id: String, title: String = "Harbor bridge closes for repairs", source: String = "AP News", age: Long = hour) =
         Story(id, title, "", "https://example.com/$id", source, now - age)
+
+    @Test fun `a scroll rests on a story, and a flick always goes on`() {
+        assertEquals("a nudge falls back", 3, landing(3.2f, 3, 0f, 9))
+        assertEquals("past the middle it goes on", 4, landing(3.6f, 3, 0f, 9))
+        assertEquals("a short flick", 4, landing(3.1f, 3, 0.2f, 9)); assertEquals(2, landing(2.9f, 3, -0.2f, 9))
+        assertEquals("a hard one goes past several", 6, landing(3.4f, 3, 2.8f, 9))
+        assertEquals("flicked back to where it was", 3, landing(3.4f, 3, -0.3f, 9))
+        assertEquals("no further than the ends", 9, landing(8.8f, 8, 5f, 9)); assertEquals(0, landing(0f, 0, -5f, 9))
+    }
 
     // Names of pages as Google News really listed them on 2026-12-24, and that day's real headlines nearest to them.
     private val pages = listOf("U.S. News: Top U.S. News Today", "NFL Scores, News & Stats | Latest Super Bowl News", "NHL Scores, News & Stats | Latest NHL News", "Baltimore Ravens",

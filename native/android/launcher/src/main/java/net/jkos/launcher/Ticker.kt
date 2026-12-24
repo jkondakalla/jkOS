@@ -54,18 +54,18 @@ object Ticker {
 /**
  * The headline running by, in the masthead's right end. It is one line that never sits still for
  * long, so the whole of it gets read in a slot a third its length. Android's "Remove animations"
- * stops it, and then it ends in an ellipsis. A tap opens the article; a hold lets
- * down the day's top stories ([NewsList]).
+ * stops it, and then it ends in an ellipsis. A tap lets down the day's top
+ * stories ([NewsList]), with this one unfolded.
  */
 @Composable
 internal fun Headline(s: Story, all: List<Story>, peek: NewsPeek, modifier: Modifier, open: () -> Unit, news: () -> Unit) {
     val ink = LocalInk.current
     Box(
-        modifier.fillMaxHeight().newsTouch(all, peek, open)
+        modifier.fillMaxHeight().newsTouch(all, peek)
             .semantics {
-                contentDescription = "${s.source}: ${s.title}. Opens the article"
-                onClick { open(); true }
-                customActions = listOf(CustomAccessibilityAction("Top stories") { peek.show(all); true }, CustomAccessibilityAction("All the news") { news(); true })
+                contentDescription = "${s.source}: ${s.title}. Opens the top stories"
+                onClick { peek.show(all); true }
+                customActions = listOf(CustomAccessibilityAction("Read the article") { open(); true }, CustomAccessibilityAction("All the news") { news(); true })
             }
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {

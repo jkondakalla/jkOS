@@ -1,17 +1,22 @@
 package net.jkos.launcher
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,11 +40,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,9 +93,11 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import net.jkos.launcher.jkos.Story
 
-/** The list that a hold on the headline lets down, and which of its stories is unfolded. */
+/** The list that the headline lets down, and which of its stories is unfolded. */
 @Stable
 internal class NewsPeek {
     var open by mutableStateOf(false)
@@ -99,6 +109,9 @@ internal class NewsPeek {
     /** What the list last had room for, and how high its stories are together, in pixels. */
     var fits = 1
     var high = 1f
+    /** How far the next story comes up as it unfolds: scrolled by this, the list goes on by one and stays under the finger. */
+    var step = 1f
+    val last get() = (minOf(fits, stories.size) - 1).coerceAtLeast(0)
     /** The heading over them. */
     var head = 0f
 
@@ -111,11 +124,11 @@ internal class NewsPeek {
     fun at(y: Float): Int { val n = minOf(fits, stories.size); return if (n < 1) 0 else (y / high * n).toInt().coerceIn(0, n - 1) }
 }
 
-/** A tap opens the article; a hold lets the list down, and the same finger goes on into it. A swipe is left to Home. */
-internal fun Modifier.newsTouch(all: List<Story>, peek: NewsPeek, open: () -> Unit): Modifier = composed {
+/** A tap lets the list down; so does a hold, and then the same finger goes on into it. A swipe is left to Home. */
+internal fun Modifier.newsTouch(all: List<Story>, peek: NewsPeek): Modifier = composed {
     val haptics = LocalHapticFeedback.current
     val ink = LocalInk.current
-    val list by rememberUpdatedState(all); val tapped by rememberUpdatedState(open)
+    val list by rememberUpdatedState(all)
     var pressed by remember { mutableStateOf(false) }
     val top = remember { floatArrayOf(0f) }
     onGloballyPositioned { top[0] = it.positionInRoot().y }
@@ -135,7 +148,7 @@ internal fun Modifier.newsTouch(all: List<Story>, peek: NewsPeek, open: () -> Un
                         }
                     }
                 } catch (_: PointerEventTimeoutCancellationException) { held = true } finally { pressed = false }
-                if (up) tapped()
+                if (up && list.isNotEmpty()) peek.show(list)
                 if (!held || list.isEmpty()) return@awaitEachGesture
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 peek.show(list)
@@ -154,6 +167,16 @@ internal fun Modifier.newsTouch(all: List<Story>, peek: NewsPeek, open: () -> Un
         }
 }
 
+/**
+ * The story a scroll comes to rest on, let go at [place] with enough speed for [glide] more. A flick
+ * always goes on by one at least from the story it began [from], however short it was.
+ */
+internal fun landing(place: Float, from: Int, glide: Float, last: Int): Int {
+    val to = (place + glide).roundToInt()
+    val flick = if (to == from && abs(glide) > 0.12f && (place - from) * glide > 0f) from + (if (glide > 0) 1 else -1) else to
+    return flick.coerceIn(0, last)
+}
+
 /** In dp: the paper a folded story has round its line; an unfolded one's page, at most and at least. */
 private const val ROOM = 11f
 private const val PAGE = 470f
@@ -161,8 +184,8 @@ private const val LEAST_PAGE = 380f
 
 /**
  * The day's top stories on a sheet of Today's own make, drawn out from under the masthead's rule. One
- * is unfolded; a finger drawn down or up goes through them. A tap unfolds one, a tap on the unfolded
- * one opens its article, and a tap beside the sheet, Back or coming home closes it.
+ * is unfolded, and they scroll as any list does: under the finger, on with a flick, and to rest with
+ * one of them whole. A tap unfolds one, a tap on the unfolded one opens its article, and a tap beside the sheet, Back or coming home closes it.
  */
 @Composable
 internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
@@ -176,6 +199,18 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
     val density = LocalDensity.current
     val l = Lines(with(density) { 16.sp.toDp().value / 16f })
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // Where the list is, counted in stories. The finger moves it; let go, it comes to rest on one.
+    val place = remember { Animatable(peek.on.toFloat()) }
+    var dragged by remember { mutableStateOf(false) }
+    var from by remember { mutableIntStateOf(0) }
+    var speed by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val decay = remember(density) { splineBasedDecay<Float>(density) }
+    LaunchedEffect(peek.on, dragged) {
+        if (dragged) return@LaunchedEffect
+        val v = speed; speed = 0f
+        place.animateTo(peek.on.toFloat(), spring(dampingRatio = 0.95f, stiffness = 420f), v)
+    }
     fun go(i: Int) { if (i != peek.on) { peek.on = i; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) } }
     BoxWithConstraints(
         Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }
@@ -201,13 +236,19 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
                     drawRoundRect(ink.card, Offset(0f, -up), Size(size.width, size.height + up), r)
                     drawRoundRect(ink.ink.copy(alpha = 0.82f), Offset(b, -up), Size(size.width - 2 * b, size.height + up - b), r, style = Stroke(2 * b))
                 }
-                .pointerInput(Unit) {
-                    var y = 0f
-                    // From the unfolded one on, wherever the finger came down.
-                    detectVerticalDragGestures(onDragStart = { y = (peek.on + 0.5f) * peek.high / minOf(peek.fits, peek.stories.size).coerceAtLeast(1) }) { c, by ->
-                        c.consume(); y = (y + by).coerceIn(0f, peek.high); go(peek.at(y))
-                    }
-                },
+                .draggable(
+                    rememberDraggableState { by ->
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { place.snapTo((place.value - by / peek.step).coerceIn(0f, peek.last.toFloat())) }
+                        go(place.value.roundToInt())
+                    },
+                    Orientation.Vertical,
+                    onDragStarted = { from = peek.on; dragged = true },
+                    onDragStopped = { v ->
+                        speed = -v / peek.step
+                        go(landing(place.value, from, -decay.calculateTargetValue(0f, v) / peek.step, peek.last))
+                        dragged = false
+                    },
+                ),
         ) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 Eyebrow("Top stories", Modifier.padding(start = CARD_PAD.dp))
@@ -216,7 +257,7 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
                     Eyebrow("All news ›", color = ink.accent)
                 }
             }
-            Stories(peek, m.now, room - head - CARD_PAD.dp, l) { i -> if (i == peek.on) { peek.open = false; act.article(peek.stories[i].url) } else go(i) }
+            Stories(peek, place.asState(), m.now, room - head - CARD_PAD.dp, l) { i -> if (i == peek.on) { peek.open = false; act.article(peek.stories[i].url) } else go(i) }
             Spacer(Modifier.height((CARD_PAD - 4).dp))
         }
     }
@@ -228,16 +269,15 @@ internal fun NewsList(peek: NewsPeek, m: HomeModel, act: HomeActions) {
  * takes and the sheet keeps its height; each page is laid out once and only uncovered.
  */
 @Composable
-private fun Stories(peek: NewsPeek, now: Long, room: Dp, l: Lines, tap: (Int) -> Unit) {
+private fun Stories(peek: NewsPeek, at: State<Float>, now: Long, room: Dp, l: Lines, tap: (Int) -> Unit) {
     val ink = LocalInk.current
-    val at = animateFloatAsState(peek.on.toFloat(), spring(dampingRatio = 0.95f, stiffness = 420f), label = "story")
     fun part(i: Int) = (1f - abs(at.value - i)).coerceIn(0f, 1f)
     val stories = peek.stories
     val low = ROOM + 21 * l.fs
     val n = (((room.value - LEAST_PAGE * l.fs) / low).toInt() + 1).coerceIn(1, stories.size.coerceAtLeast(1))
     val page = (room.value - low * (n - 1)).coerceAtMost(PAGE * l.fs)
     val lowPx = with(LocalDensity.current) { low.dp.toPx() }; val pagePx = with(LocalDensity.current) { page.dp.toPx() }
-    SideEffect { peek.fits = n; peek.high = lowPx * (n - 1) + pagePx }
+    SideEffect { peek.fits = n; peek.high = lowPx * (n - 1) + pagePx; peek.step = (pagePx - lowPx).coerceAtLeast(1f) }
     fun tall(i: Int) = lowPx + (pagePx - lowPx) * part(i)
     Box(Modifier.fillMaxWidth().height((low * (n - 1) + page).dp)) {
         stories.take(n).forEachIndexed { i, s ->
