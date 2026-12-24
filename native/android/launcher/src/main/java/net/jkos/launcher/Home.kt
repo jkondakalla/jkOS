@@ -85,6 +85,7 @@ import net.jkos.launcher.jkos.Auth
 import net.jkos.launcher.jkos.BoardItem
 import net.jkos.launcher.jkos.Jkos
 import net.jkos.launcher.jkos.News
+import net.jkos.launcher.jkos.peekable
 import net.jkos.launcher.jkos.Story
 import net.jkos.launcher.plex.Plex
 import net.jkos.launcher.tonearm.Fav
@@ -130,6 +131,8 @@ data class HomeModel(
     val shelf: Shelf = Shelf(),
     /** The news beside the date; null with it switched off, or before there is any. */
     val headline: Story? = null,
+    /** What a hold on the headline goes through, the headline among them. */
+    val stories: List<Story> = emptyList(),
     /** The record app is on its way: started, and not heard yet. */
     val waking: Boolean = false,
     /** Goes up each time the person comes back to Home. */
@@ -161,6 +164,8 @@ interface HomeActions {
     fun favorites() {}
     fun article(url: String) {}
     fun news() {}
+    /** This one beside the date from now on, for its turn. */
+    fun headline(s: Story) {}
     /** The room Home was drawn in, upright. */
     fun measured(room: HomeRoom) {}
 }
@@ -188,7 +193,7 @@ fun HomeScreen(a: MainActivity) {
         pinned = c.pinned.map { Tile(it, a.labelOf(it), AppRepo.pkgOf(it)) },
         calendarDenied = f.calendarDenied, weatherIssue = f.weatherIssue, offline = Jkos.offline,
         playing = a.deck.last, shelf = Favorites.shelf(),
-        headline = News.headline.takeIf { Ticker.on },
+        headline = News.headline.takeIf { Ticker.on }, stories = remember(News.stories, News.headline, now) { peekable(News.stories, News.headline, now) },
         waking = Resume.starting != null, visit = a.resumes,
     )
     // Only while Home is drawn: nothing here runs, or fetches, behind another app.
@@ -204,6 +209,7 @@ fun HomeScreen(a: MainActivity) {
     HomeView(model, object : HomeActions {
         override fun article(url: String) { a.intent(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         override fun news() = a.openNews()
+        override fun headline(s: Story) = News.pick(s, System.currentTimeMillis())
         override fun open(key: String) = a.open(key)
         override fun hold(key: String) = a.appSheet(key, fromHome = true)
         override fun drawer() { a.screen = Screen.Drawer }

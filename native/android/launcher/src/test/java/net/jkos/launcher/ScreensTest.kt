@@ -105,7 +105,7 @@ class ScreensTest {
         ),
         boardLinked = true, weather = weather, steps = 6412, calories = 976,
         battery = 82, charging = false, alarm = at(7, 0) + 86_400_000, dnd = dnd,
-        breakMs = 107 * 60_000L, pinned = pinned, calendarDenied = false, headline = paper[0],
+        breakMs = 107 * 60_000L, pinned = pinned, calendarDenied = false, headline = paper[0], stories = paper,
     )
 
     private object NoActions : HomeActions {
@@ -478,6 +478,52 @@ class ScreensTest {
     @Test fun weatherHoldNow() = holdDay("103-weather-hold-moss", "moss", true, 0.02f)
     @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)
     fun weatherHoldLarge() = holdDay("104-weather-hold-large-text", "jkos", false, 0.7f)
+
+    // A hold on the headline tells it in full, sliding goes through the others, and the one let go on stays. A tap and a swipe are what they were.
+    private fun holdNews(name: String, face: String, deck: Boolean, dark: Boolean = false, to: Float = 0.2f) {
+        val c = Config(pinned = pinned.map { it.key }, styling = if (deck) "deck" else "journal").worn()
+        val did = mutableListOf<String>(); var on by mutableStateOf(paper[0])
+        rule.setContent { Face(face, dark = dark, texture = c.texture, type = if (deck) c.type else "jkos", fx = c.fx, glass = c.glass) {
+            HomeView(model(c).copy(playing = song.copy(art = cover()), headline = on), object : HomeActions by NoActions {
+                override fun article(url: String) { did += url.takeLast(1) }
+                override fun headline(s: Story) { did += "pick " + s.id; on = s }
+                override fun shade() { did += "shade" }
+                override fun drawer() { did += "Apps" }
+                override fun holdPaper() { did += "paper" }
+            })
+        } }
+        fun line(s: Story) = rule.onNodeWithContentDescription("${s.source}: ${s.title}. Opens the article")
+        fun wait(ms: Long = 700) = repeat(2) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        fun about(s: Story) = rule.onAllNodesWithText(s.summary).fetchSemanticsNodes().size
+        rule.mainClock.autoAdvance = false
+        // Held where it came down, it is the headline's own story.
+        line(paper[0]).performTouchInput { down(center) }; wait()
+        org.junit.Assert.assertEquals("its own story first", 1, about(paper[0]))
+        rule.onRoot().captureNode(out(name))
+        // Let go without sliding: it closes and nothing has changed.
+        rule.onRoot().performTouchInput { up() }; wait()
+        org.junit.Assert.assertEquals(0 to emptyList<String>(), about(paper[0]) to did.toList())
+        // Every story can be reached, whatever the place the finger began at.
+        line(paper[0]).performTouchInput { down(center) }; wait()
+        val seen = mutableSetOf<String>()
+        for (i in 0..40) { rule.onRoot().performTouchInput { moveTo(androidx.compose.ui.geometry.Offset(width * i / 40f, 300f)) }; wait(40); paper.filter { rule.onAllNodesWithText(it.title).fetchSemanticsNodes().size > (if (it == paper[0]) 1 else 0) }.forEach { seen += it.id } }
+        org.junit.Assert.assertEquals(paper.map { it.id }.toSet(), seen)
+        rule.onRoot().performTouchInput { moveTo(androidx.compose.ui.geometry.Offset(width * to, 300f)) }; wait()
+        rule.onRoot().captureNode(out("$name-slid"))
+        rule.onRoot().performTouchInput { up() }; wait()
+        val got = did.single().removePrefix("pick ")
+        org.junit.Assert.assertEquals(got, on.id); org.junit.Assert.assertNotEquals("a", got)
+        did.clear()
+        line(on).performTouchInput { down(center); up() }; wait()
+        org.junit.Assert.assertEquals(listOf(got), did)
+        did.clear()
+        line(on).performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, 20.dp.toPx())) }; up() }; wait()
+        org.junit.Assert.assertEquals(listOf("shade"), did)
+    }
+    @Test fun newsHold() = holdNews("105-news-hold-journal", "jkos", false)
+    @Test fun newsHoldDark() = holdNews("106-news-hold-journal-dark", "jkos", false, dark = true)
+    @Test fun newsHoldDeckDark() = holdNews("107-news-hold-deck-dark", "oled", true, dark = true)
+    @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f) fun newsHoldLarge() = holdNews("108-news-hold-large-text", "jkos", false)
 
     // The song always has a place among the favorites, wherever it came from.
     @Test fun theSongIsAlwaysInTheRing() {

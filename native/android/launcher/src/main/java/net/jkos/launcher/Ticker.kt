@@ -23,6 +23,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,13 +54,22 @@ object Ticker {
 /**
  * The headline running by, in the masthead's right end. It is one line that never sits still for
  * long, so the whole of it gets read in a slot a third its length. Android's "Remove animations"
- * stops it, and then it ends in an ellipsis. Pressed, it opens the article; held, the News app.
+ * stops it, and then it ends in an ellipsis. A tap opens the article; a hold tells it in full, and goes
+ * through the others ([NewsPeek]).
  */
 @Composable
-internal fun Headline(s: Story, modifier: Modifier, open: () -> Unit, news: () -> Unit) {
+internal fun Headline(s: Story, all: List<Story>, peek: NewsPeek, modifier: Modifier, open: () -> Unit, pick: (Story) -> Unit, news: () -> Unit) {
     val ink = LocalInk.current
     Box(
-        modifier.fillMaxHeight().tap(onLongClick = news, label = "${s.source}: ${s.title}. Opens the article", onClick = open)
+        modifier.fillMaxHeight().newsTouch(s, all, peek, open, pick)
+            .semantics {
+                contentDescription = "${s.source}: ${s.title}. Opens the article"
+                onClick { open(); true }
+                val next = all.getOrNull(all.indexOfFirst { it.id == s.id } + 1) ?: all.firstOrNull()
+                customActions = listOfNotNull(
+                    if (next != null && next.id != s.id) CustomAccessibilityAction("Next headline") { pick(next); true } else null,
+                    CustomAccessibilityAction("All the news") { news(); true })
+            }
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
