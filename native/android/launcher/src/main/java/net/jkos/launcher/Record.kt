@@ -128,6 +128,9 @@ fun Record(art: ImageBitmap?, playing: Boolean, size: Dp, modifier: Modifier = M
     }
 }
 
+/** The least width the words and keys beside the disc can do with. */
+private const val LEAST = 40f
+
 /** The song's own place in the ring, among the favorites' ids. */
 private const val SONG = "song"
 
@@ -156,14 +159,20 @@ fun TransportKey(what: Press, mark: Dp = 18.dp, width: Dp = 48.dp, align: Alignm
  * The record beside the clock, always there: the disc on the right edge, what's on it to its left,
  * and back and skip under that. A tap plays and pauses, a swipe up or down in its corner ([RecordSwipe]) goes through the
  * favorites, a hold opens them. It has [room] dp across and [high] down, and must not be taller
- * than the clock. Where the hour leaves too little room for words, the disc stands alone.
+ * than the clock. A wide hour (10:00) closes the gaps up, and then takes a little off the disc: the
+ * words and keys stay all day. Only on a small screen or in very large text does the disc stand alone.
  */
 @Composable
 internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act: HomeActions, swipe: RecordSwipe, waking: Boolean = false) {
     val ink = LocalInk.current
     val haptics = LocalHapticFeedback.current
     val actions by rememberUpdatedState(act)
-    val disc = minOf(75.dp, high - 6.dp)
+    val tight = room < 140
+    val gap = if (tight) 8 else 12
+    val whole = minOf(75.dp, high - 6.dp)
+    val less = if (tight) minOf(whole, maxOf(room - gap - LEAST, 60f).dp) else whole
+    val words = room - less.value - gap >= LEAST - 0.5f
+    val disc = if (words) less else whole
     val pitch = with(LocalDensity.current) { (disc + 14.dp).toPx() }
     val (ring, home) = shelf.ring()
     var picked by remember { mutableStateOf<String?>(null) }
@@ -186,8 +195,7 @@ internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act
     fun own(i: Int) = i == home && shelf.starting == null || ring[i] == null
     val title = if (own(at)) p.title else ring[at]!!.title
     val under = if (!own(at)) ring[at]!!.under else if (waking) "Starting…" else p.artist
-    val words = room >= 140
-    val beside = minOf(room - disc.value - 12, 140f)
+    val beside = minOf(room - disc.value - gap, 140f)
 
     Row(Modifier.offset(y = (-3).dp).height(high), verticalAlignment = Alignment.CenterVertically) {
         if (words) Column(Modifier.width(beside.dp), horizontalAlignment = Alignment.End) {
@@ -196,13 +204,14 @@ internal fun MastheadPlayer(p: Playing, shelf: Shelf, room: Float, high: Dp, act
                 T(title, size = 14.sp, maxLines = 1, role = Role.Title, fx = Fx.Press, lineHeight = 17.sp, align = TextAlign.End)
                 if (LocalDensity.current.fontScale <= 1.15f && under.isNotBlank()) T(under, size = 12.sp, maxLines = 1, color = ink.muted, lineHeight = 15.sp, align = TextAlign.End)
             }
-            val key = minOf(38f, beside / 2).dp
-            Row {
+            // At their narrowest the keys reach into the clear paper beside the clock.
+            val key = (beside / 2).coerceIn(24f, 38f).dp
+            Row(Modifier.wrapContentWidth(Alignment.End, unbounded = true)) {
                 TransportKey(Press.Previous, 15.dp, width = key, align = Alignment.CenterEnd, height = 40.dp, dim = choosing) { act.music("previous") }
                 TransportKey(Press.Next, 15.dp, width = key, align = Alignment.CenterEnd, height = 40.dp, dim = choosing) { act.music("next") }
             }
         }
-        if (words) Spacer(Modifier.width(12.dp))
+        if (words) Spacer(Modifier.width(gap.dp))
         Box(
             Modifier.width(disc).fillMaxHeight(),
             contentAlignment = Alignment.Center,

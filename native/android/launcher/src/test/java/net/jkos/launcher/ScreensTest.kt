@@ -2,12 +2,15 @@ package net.jkos.launcher
 
 import android.graphics.drawable.GradientDrawable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -29,6 +32,8 @@ import net.jkos.launcher.plex.PlexItem
 import net.jkos.launcher.tonearm.Disc
 import net.jkos.launcher.tonearm.Fav
 import net.jkos.launcher.tonearm.Shelf
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import net.jkos.launcher.jkos.*
@@ -549,6 +554,26 @@ class ScreensTest {
         org.junit.Assert.assertEquals("Apps", swipe(disc.center.x, disc.bottom + 300 * d, -160))
         org.junit.Assert.assertEquals("shade", swipe(60 * d, disc.center.y, 160))
     }
+    // 10:00 is the widest hour, and the words and keys once gave way to it. They stay all day, in both of the clock's types.
+    private fun wordsAllDay() {
+        var now by mutableStateOf(at(0, 0)); var dark by mutableStateOf(false)
+        val c = Config(pinned = pinned.map { it.key }).worn()
+        rule.setContent { Face(Looks.face(false, dark), texture = c.texture) {
+            Column(Modifier.padding(horizontal = 20.dp)) { Masthead(model(c).copy(now = now, playing = song, headline = null), NoActions, remember { RecordSwipe() }) }
+        } }
+        val gone = mutableListOf<String>()
+        for (night in listOf(false, true)) for (i in 0 until 1440) {
+            now = at(i / 60, i % 60); dark = night; rule.waitForIdle()
+            val there = listOf("Previous", "Next").all { rule.onAllNodesWithContentDescription(it).fetchSemanticsNodes().singleOrNull()?.boundsInRoot?.let { b -> b.width >= 23 * rule.density.density } == true } &&
+                rule.onAllNodesWithText("Harvest Moon").fetchSemanticsNodes().isNotEmpty()
+            if (!there) gone += "%d:%02d%s".format(i / 60, i % 60, if (night) " dark" else "")
+        }
+        org.junit.Assert.assertEquals("${gone.size} minutes without words", "", gone.joinToString())
+    }
+    @Test fun musicWidest() = music("59b-music-widest", false, false) { it.copy(now = at(10, 0)) }
+    @Test @RConfig(qualifiers = "w411dp-h915dp-xxhdpi") fun musicWidestNarrower() = music("59c-music-widest-narrower", false, true) { it.copy(now = at(10, 0)) }
+    @Test fun recordKeepsItsWordsAllDay() = wordsAllDay()
+    @Test @RConfig(qualifiers = "w411dp-h915dp-xxhdpi") fun recordKeepsItsWordsOnANarrowerScreen() = wordsAllDay()
     @Test fun musicAsk() = music("56-music-late", false, true) { it.copy(now = at(12, 58), playing = it.playing!!.copy(title = "A Very Long Track Title (Live, 1974)", artist = "The Orchestra of the Whole City")) }
     @Test @RConfig(qualifiers = "w427dp-h952dp-xxhdpi", fontScale = 1.5f)
     fun musicLargeText() = music("57-music-large-text", false, false)
